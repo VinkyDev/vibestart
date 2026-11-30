@@ -1,4 +1,3 @@
-import type { Database } from "@my-app/db";
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 
@@ -6,15 +5,12 @@ import { protectedProcedure } from "#src/procedures.ts";
 
 const todoId = z.object({ id: z.int().positive() });
 
-// A write finds the user's row first: someone else's todo is not found either.
-const findOrNotFound = async (db: Database, id: number, userId: string) => {
-  const row = await db.todo.findFirst({ where: { id, userId } });
-
-  if (row === null) {
+const translateMissingTodo = (error: Error): never => {
+  if (error instanceof Error && "code" in error && error.code === "P2025") {
     throw new ORPCError("NOT_FOUND", { message: "Todo not found" });
   }
 
-  return row;
+  throw error;
 };
 
 export const todosRouter = {
@@ -27,17 +23,10 @@ export const todosRouter = {
         })
     ),
 
-  delete: protectedProcedure.input(todoId).handler(async ({ context, input }) => {
-    const todo = await findOrNotFound(
-      context.db,
-      input.id,
-      context.session.user.id
-    );
-
-    await context.db.todo.delete({ where: { id: todo.id } });
-
-    return todo;
-  }),
+  delete: protectedProcedure.input(todoId).handler(
+    async ({ context, input }) =>
+      await context.db.todo.delete({ where: { id: input.id, userId: context.session.user.id } }).catch(translateMissingTodo)
+  ),
 
   list: protectedProcedure.handler(
     async ({ context }) =>
@@ -49,13 +38,8 @@ export const todosRouter = {
 
   update: protectedProcedure
     .input(todoId.extend({ completed: z.boolean() }))
-    .handler(async ({ context, input: { id, ...data } }) => {
-      const todo = await findOrNotFound(
-        context.db,
-        id,
-        context.session.user.id
-      );
-
-      return await context.db.todo.update({ data, where: { id: todo.id } });
-    }),
+    .handler(
+      async ({ context, input: { id, ...data } }) =>
+        await context.db.todo.update({ data, where: { id, userId: context.session.user.id } }).catch(translateMissingTodo)
+    ),
 };

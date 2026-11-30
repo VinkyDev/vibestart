@@ -1,14 +1,13 @@
 import type { Database } from "@my-app/db";
 import { todos } from "@my-app/db/schema/todos";
 import { ORPCError } from "@orpc/server";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { protectedProcedure } from "#src/procedures.ts";
 
 const todoId = z.object({ id: z.int().positive() });
 
-// MySQL has no `returning`, so a write finds the user's row by id first. Someone else's todo is not found either.
 const findOrNotFound = async (db: Database, id: number, userId: string) => {
   const row = await db.query.todos.findFirst({ where: { id, userId } });
 
@@ -37,14 +36,16 @@ export const todosRouter = {
       return await findOrNotFound(context.db, created.id, userId);
     }),
 
-  delete: protectedProcedure.input(todoId).handler(async ({ context, input }) => {
-    const todo = await findOrNotFound(
-      context.db,
-      input.id,
-      context.session.user.id
-    );
+  delete: protectedProcedure.input(todoId).handler(async ({ context, input: { id } }) => {
+      const userId = context.session.user.id;
 
-    await context.db.delete(todos).where(eq(todos.id, todo.id));
+    const todo = await findOrNotFound(context.db, id, userId);
+
+    const [result] = await context.db.delete(todos).where(and(eq(todos.id, id), eq(todos.userId, userId)));
+
+    if (result.affectedRows === 0) {
+      throw new ORPCError("NOT_FOUND", { message: "Todo not found" });
+    }
 
     return todo;
   }),
@@ -59,14 +60,14 @@ export const todosRouter = {
   update: protectedProcedure
     .input(todoId.extend({ completed: z.boolean() }))
     .handler(async ({ context, input: { id, ...values } }) => {
-      const todo = await findOrNotFound(
-        context.db,
-        id,
-        context.session.user.id
-      );
+      const userId = context.session.user.id;
 
-      await context.db.update(todos).set(values).where(eq(todos.id, todo.id));
+      const [result] = await context.db.update(todos).set(values).where(and(eq(todos.id, id), eq(todos.userId, userId)));
 
-      return { ...todo, ...values };
+      if (result.affectedRows === 0) {
+        throw new ORPCError("NOT_FOUND", { message: "Todo not found" });
+      }
+
+      return await findOrNotFound(context.db, id, userId);
     }),
 };

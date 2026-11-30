@@ -83,7 +83,7 @@ vp run db:migrate
 
 <Tech href="https://mongoosejs.com" icon="mongoose" />
 
-Mongoose 9 将每个集合定义为 `packages/db/src/schema/` 中的 schema，并在 `createDb` 中注册为 model。MongoDB 没有迁移：新增字段应为可选或带默认值，以便之前写入的文档仍可读取。`vp run db:migrate` 会创建 schema 声明的索引，启用 Better Auth 时也会创建其集合所需的索引；服务启动前会先执行它。
+Mongoose 9 将每个集合定义为 `packages/db/src/schema/` 中的 schema，并在 `createDb` 中注册为 model。MongoDB 没有迁移：新增字段应为可选或带默认值，以便之前写入的文档仍可读取。`vp run db:migrate` 会创建 schema 声明的索引，启用 Better Auth 时也会创建其集合所需的索引；服务启动前会先执行它。该命令保留现有索引，废弃的索引需单独移除。
 
 ```sh
 vp run db:migrate

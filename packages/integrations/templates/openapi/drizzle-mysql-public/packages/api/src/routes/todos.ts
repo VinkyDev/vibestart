@@ -87,7 +87,6 @@ const deleteTodo = createRoute({
 
 const todoNotFound = { message: "Todo not found" };
 
-// MySQL has no `returning`, so a write finds its row by id.
 export const todoRoutes = ({ db }: Services) => {
   const findTodo = (id: number) => db.query.todos.findFirst({ where: { id } });
 
@@ -111,26 +110,31 @@ export const todoRoutes = ({ db }: Services) => {
       return c.json(row, 201);
     })
     .openapi(updateTodo, async (c) => {
-      const values = c.req.valid("json");
-      const row = await findTodo(c.req.valid("param").id);
+      const { id } = c.req.valid("param");
 
-      if (row === undefined) {
+      const [result] = await db
+        .update(todos)
+        .set(c.req.valid("json"))
+        .where(eq(todos.id, id));
+
+      if (result.affectedRows === 0) {
         return c.json(todoNotFound, 404);
       }
 
-      await db.update(todos).set(values).where(eq(todos.id, row.id));
+      const row = await findTodo(id);
 
-      return c.json({ ...row, ...values }, 200);
+      return row === undefined ? c.json(todoNotFound, 404) : c.json(row, 200);
     })
     .openapi(deleteTodo, async (c) => {
-      const row = await findTodo(c.req.valid("param").id);
+      const { id } = c.req.valid("param");
+      const row = await findTodo(id);
 
       if (row === undefined) {
         return c.json(todoNotFound, 404);
       }
 
-      await db.delete(todos).where(eq(todos.id, row.id));
+      const [result] = await db.delete(todos).where(eq(todos.id, id));
 
-      return c.json(row, 200);
+      return result.affectedRows === 0 ? c.json(todoNotFound, 404) : c.json(row, 200);
     });
 };

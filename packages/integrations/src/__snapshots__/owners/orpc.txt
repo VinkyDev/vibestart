@@ -8156,7 +8156,7 @@ export const todosRouter = {
 #   tanstack-start-self-orpc-mysql-better-auth-workers
 #   tanstack-start-self-orpc-mysql-better-auth-workers-e2e
 import { ORPCError } from "@orpc/server";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import type { Database } from "@my-app/db";
@@ -8166,7 +8166,6 @@ import { protectedProcedure } from "#src/procedures.ts";
 
 const todoId = z.object({ id: z.int().positive() });
 
-// MySQL has no `returning`, so a write finds the user's row by id first. Someone else's todo is not found either.
 const findOrNotFound = async (db: Database, id: number, userId: string) => {
   const row = await db.query.todos.findFirst({ where: { id, userId } });
 
@@ -8197,14 +8196,18 @@ export const todosRouter = {
 
   delete: protectedProcedure
     .input(todoId)
-    .handler(async ({ context, input }) => {
-      const todo = await findOrNotFound(
-        context.db,
-        input.id,
-        context.session.user.id
-      );
+    .handler(async ({ context, input: { id } }) => {
+      const userId = context.session.user.id;
 
-      await context.db.delete(todos).where(eq(todos.id, todo.id));
+      const todo = await findOrNotFound(context.db, id, userId);
+
+      const [result] = await context.db
+        .delete(todos)
+        .where(and(eq(todos.id, id), eq(todos.userId, userId)));
+
+      if (result.affectedRows === 0) {
+        throw new ORPCError("NOT_FOUND", { message: "Todo not found" });
+      }
 
       return todo;
     }),
@@ -8219,15 +8222,18 @@ export const todosRouter = {
   update: protectedProcedure
     .input(todoId.extend({ completed: z.boolean() }))
     .handler(async ({ context, input: { id, ...values } }) => {
-      const todo = await findOrNotFound(
-        context.db,
-        id,
-        context.session.user.id
-      );
+      const userId = context.session.user.id;
 
-      await context.db.update(todos).set(values).where(eq(todos.id, todo.id));
+      const [result] = await context.db
+        .update(todos)
+        .set(values)
+        .where(and(eq(todos.id, id), eq(todos.userId, userId)));
 
-      return { ...todo, ...values };
+      if (result.affectedRows === 0) {
+        throw new ORPCError("NOT_FOUND", { message: "Todo not found" });
+      }
+
+      return await findOrNotFound(context.db, id, userId);
     }),
 };
 
@@ -8375,7 +8381,6 @@ import { publicProcedure } from "#src/procedures.ts";
 
 const todoId = z.object({ id: z.int().positive() });
 
-// MySQL has no `returning`, so a write finds its row by id.
 const findOrNotFound = async (db: Database, id: number) => {
   const row = await db.query.todos.findFirst({ where: { id } });
 
@@ -8402,12 +8407,19 @@ export const todosRouter = {
       return await findOrNotFound(context.db, created.id);
     }),
 
-  delete: publicProcedure.input(todoId).handler(async ({ context, input }) => {
-    const todo = await findOrNotFound(context.db, input.id);
-    await context.db.delete(todos).where(eq(todos.id, todo.id));
+  delete: publicProcedure
+    .input(todoId)
+    .handler(async ({ context, input: { id } }) => {
+      const todo = await findOrNotFound(context.db, id);
 
-    return todo;
-  }),
+      const [result] = await context.db.delete(todos).where(eq(todos.id, id));
+
+      if (result.affectedRows === 0) {
+        throw new ORPCError("NOT_FOUND", { message: "Todo not found" });
+      }
+
+      return todo;
+    }),
 
   list: publicProcedure.handler(({ context }) =>
     context.db.query.todos.findMany({ orderBy: { id: "asc" } })
@@ -8416,10 +8428,16 @@ export const todosRouter = {
   update: publicProcedure
     .input(todoId.extend({ completed: z.boolean() }))
     .handler(async ({ context, input: { id, ...values } }) => {
-      const todo = await findOrNotFound(context.db, id);
-      await context.db.update(todos).set(values).where(eq(todos.id, todo.id));
+      const [result] = await context.db
+        .update(todos)
+        .set(values)
+        .where(eq(todos.id, id));
 
-      return { ...todo, ...values };
+      if (result.affectedRows === 0) {
+        throw new ORPCError("NOT_FOUND", { message: "Todo not found" });
+      }
+
+      return await findOrNotFound(context.db, id);
     }),
 };
 
@@ -8627,21 +8645,16 @@ export const todosRouter = {
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 
-import type { Database } from "@my-app/db";
-
 import { protectedProcedure } from "#src/procedures.ts";
 
 const todoId = z.object({ id: z.int().positive() });
 
-// A write finds the user's row first: someone else's todo is not found either.
-const findOrNotFound = async (db: Database, id: number, userId: string) => {
-  const row = await db.todo.findFirst({ where: { id, userId } });
-
-  if (row === null) {
+const translateMissingTodo = (error: Error): never => {
+  if (error instanceof Error && "code" in error && error.code === "P2025") {
     throw new ORPCError("NOT_FOUND", { message: "Todo not found" });
   }
 
-  return row;
+  throw error;
 };
 
 export const todosRouter = {
@@ -8656,17 +8669,12 @@ export const todosRouter = {
 
   delete: protectedProcedure
     .input(todoId)
-    .handler(async ({ context, input }) => {
-      const todo = await findOrNotFound(
-        context.db,
-        input.id,
-        context.session.user.id
-      );
-
-      await context.db.todo.delete({ where: { id: todo.id } });
-
-      return todo;
-    }),
+    .handler(
+      async ({ context, input }) =>
+        await context.db.todo
+          .delete({ where: { id: input.id, userId: context.session.user.id } })
+          .catch(translateMissingTodo)
+    ),
 
   list: protectedProcedure.handler(
     async ({ context }) =>
@@ -8678,15 +8686,12 @@ export const todosRouter = {
 
   update: protectedProcedure
     .input(todoId.extend({ completed: z.boolean() }))
-    .handler(async ({ context, input: { id, ...data } }) => {
-      const todo = await findOrNotFound(
-        context.db,
-        id,
-        context.session.user.id
-      );
-
-      return await context.db.todo.update({ data, where: { id: todo.id } });
-    }),
+    .handler(
+      async ({ context, input: { id, ...data } }) =>
+        await context.db.todo
+          .update({ data, where: { id, userId: context.session.user.id } })
+          .catch(translateMissingTodo)
+    ),
 };
 
 # packages/api/src/routers/todos.ts · 200 stacks
@@ -8893,20 +8898,16 @@ export const todosRouter = {
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 
-import type { Database } from "@my-app/db";
-
 import { publicProcedure } from "#src/procedures.ts";
 
 const todoId = z.object({ id: z.int().positive() });
 
-const findOrNotFound = async (db: Database, id: number) => {
-  const row = await db.todo.findUnique({ where: { id } });
-
-  if (row === null) {
+const translateMissingTodo = (error: Error): never => {
+  if (error instanceof Error && "code" in error && error.code === "P2025") {
     throw new ORPCError("NOT_FOUND", { message: "Todo not found" });
   }
 
-  return row;
+  throw error;
 };
 
 export const todosRouter = {
@@ -8917,12 +8918,14 @@ export const todosRouter = {
         await context.db.todo.create({ data: input })
     ),
 
-  delete: publicProcedure.input(todoId).handler(async ({ context, input }) => {
-    const todo = await findOrNotFound(context.db, input.id);
-    await context.db.todo.delete({ where: { id: todo.id } });
-
-    return todo;
-  }),
+  delete: publicProcedure
+    .input(todoId)
+    .handler(
+      async ({ context, input }) =>
+        await context.db.todo
+          .delete({ where: input })
+          .catch(translateMissingTodo)
+    ),
 
   list: publicProcedure.handler(
     async ({ context }) =>
@@ -8931,11 +8934,12 @@ export const todosRouter = {
 
   update: publicProcedure
     .input(todoId.extend({ completed: z.boolean() }))
-    .handler(async ({ context, input: { id, ...data } }) => {
-      const todo = await findOrNotFound(context.db, id);
-
-      return await context.db.todo.update({ data, where: { id: todo.id } });
-    }),
+    .handler(
+      async ({ context, input: { id, ...data } }) =>
+        await context.db.todo
+          .update({ data, where: { id } })
+          .catch(translateMissingTodo)
+    ),
 };
 
 # packages/api/src/routers/todos.ts · 232 stacks

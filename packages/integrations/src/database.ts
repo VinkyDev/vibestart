@@ -39,18 +39,22 @@ export const sqlDatabase = (ctx: Context) => {
 export const databaseName = (ctx: Context) => chosenDatabase(ctx).name;
 
 /** `run` migrates and closes `db`, in the driver's sync or async form. */
-export const migrationEntry = (ctx: Context, run: readonly string[]) => {
+export const migrationEntry = (
+  ctx: Context,
+  run: readonly string[],
+  createDb = "createDb"
+) => {
   const { envImport, read, src } = serverApp(ctx);
 
   return file(
     `${src}/migrate.ts`,
     [
-      `import { createDb } from "${ctx.scope}/db";`,
+      `import { ${createDb} } from "${ctx.scope}/db";`,
       `import { migrateDatabase } from "${ctx.scope}/db/migrate";`,
       "",
       envImport,
       "",
-      `const db = createDb(${read("DATABASE_URL")});`,
+      `const db = ${createDb}(${read("DATABASE_URL")});`,
       // Each statement stands apart, as Ultracite's readable-spacing rule asks.
       ...(ctx.has("workers")
         ? [
