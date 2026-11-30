@@ -14,6 +14,7 @@ import path from "node:path";
 import type { Stack } from "@vibestart/core";
 import { fingerprint } from "@vibestart/core";
 
+import { renderEnvFiles } from "#/env-files.ts";
 import { e2e, playwright } from "#/testing/runners.ts";
 import type { Platform, StackVerification } from "#/verification-projection.ts";
 import type { Task } from "#/verification-store.ts";
@@ -39,17 +40,15 @@ const hostPlatforms: Partial<Record<NodeJS.Platform, Platform>> = {
 /** The platform whose records this machine's runs produce; elsewhere `verify` runs the Linux tasks and writes none. */
 export const hostPlatform = hostPlatforms[platform()];
 
-// Each stack's e2e runner takes a port for the web app and the next for a Hono server, so stacks sit 10 ports apart.
-// From 20000 the range stays below the ephemeral ports of Linux (32768) and macOS (49152), which the operating system
-// hands to outgoing connections, and clear of the ports `fetch` refuses.
-const testPorts = (index: number) => ({
-  E2E_TEST_PORT: String(20_000 + index * 10),
-});
+const firstTestPort = 20_000;
+
+// Each worker needs two consecutive ports, below Linux's default ephemeral range.
+export const maxVerificationWorkers = (32_768 - firstTestPort) / 2;
 
 interface StackRun extends Task {
   force: boolean;
-  index: number;
   out: string;
+  worker: number;
 }
 
 const browserRunners = new Map([
@@ -76,16 +75,20 @@ const browserInstall = (stack: Stack) => {
 
 export const verifyStack = async ({
   force,
-  index,
   label,
   out,
   packageManager,
   platform: taskPlatform,
   stack,
+  worker,
 }: StackRun) => {
   // The output this run writes is the output its record vouches for, so it is generated once and compared here.
   const generation = await verifiedGeneration(stack, packageManager);
-  const hash = await fingerprint(generation);
+
+  const hash = await fingerprint({
+    ...generation,
+    envFiles: renderEnvFiles(generation.read),
+  });
 
   if (!force && verification[taskPlatform][label]?.fingerprint === hash) {
     print(`${label} verified at this output`);
@@ -109,7 +112,7 @@ export const verifyStack = async ({
 
   const child = spawn(commands.join(" && "), {
     cwd: dir,
-    env: { ...projectEnv, ...testPorts(index) },
+    env: { ...projectEnv, E2E_TEST_PORT: String(firstTestPort + worker * 2) },
     shell: true,
     stdio: ["ignore", log, log],
   });

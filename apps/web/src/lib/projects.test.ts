@@ -10,6 +10,7 @@ const preview: StackPreview = {
   contents: ["{}"],
   projects: {
     [projectKey(verifiedAddons)]: {
+      envFiles: [{ content: "PORT=3000\n", path: "apps/server/.env" }],
       files: [{ content: 0, owner: "core", path: "package.json" }],
       gettingStarted: [],
       packageManager: "pnpm",
@@ -42,13 +43,13 @@ describe(loadProject, () => {
 
     await expect(loadProject(entry)).rejects.toThrow("Failed to fetch");
     const project = await loadProject(entry);
-    expect(project.files).toStrictEqual([
-      { content: "{}", owner: "core", path: "package.json" },
-    ]);
-    // The fingerprint check hashes the setup, so every field the generator wrote survives.
-    expect(project.setup).toStrictEqual(
-      preview.projects[projectKey(verifiedAddons)]?.setup
-    );
+    const serialized = preview.projects[projectKey(verifiedAddons)];
+
+    expect(project).toMatchObject({
+      envFiles: serialized?.envFiles,
+      files: [{ content: "{}", owner: "core", path: "package.json" }],
+      setup: serialized?.setup,
+    });
     expect(loadProject(entry)).toBe(loadProject(entry));
     expect(fetch).toHaveBeenCalledTimes(2);
   });

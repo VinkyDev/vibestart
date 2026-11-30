@@ -51,12 +51,12 @@ jobs:
           node-version-file: package.json
           cache: true
       - run: vp install
-      - run: vp run stacks evidence "$RUNNER_TEMP/evidence"
+      - id: plan
+        run: |
+          batches=$(node packages/integrations/scripts/stacks.ts plan --evidence "$RUNNER_TEMP/evidence")
+          echo "batches=$batches" >> "$GITHUB_OUTPUT"
         env:
           GH_TOKEN: ${{ github.token }}
-      - run: vp run stacks pull --evidence "$RUNNER_TEMP/evidence"
-      - id: plan
-        run: echo "batches=$(node packages/integrations/scripts/stacks.ts plan)" >> "$GITHUB_OUTPUT"
       # This run carries what it reused, so the branch's next run, or main after the merge, finds it in one place.
       - uses: actions/upload-artifact@v7.0.1
         with:

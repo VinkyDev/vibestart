@@ -47,7 +47,7 @@ While developing, run the narrowest set that covers your change, such as a singl
 
 Before each release, CI installs and runs `vp run ready` in a chosen set of combinations, with their default add-ons, rather than in every combination. Together those runs cover every file `vp run ready` reads in any combination (documentation, Docker files, and `vibestart.jsonc` aside) and every three choices that can be made together: each passes in at least one of them. A passing run produces a verification record containing:
 
-- a fingerprint of every generated file except documentation, which `vp run ready` does not read;
+- a fingerprint of the generated files other than documentation, the generated `.env` defaults, and the setup commands;
 - the operating system, architecture, and Node.js version it ran on;
 - when it ran, and how long it took.
 

@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import type { GeneratedFile, Generation, Stack } from "@vibestart/core";
 
+import { renderEnvFiles } from "#/env-files.ts";
 import { registry } from "#/registry.ts";
 
 /**
@@ -26,7 +27,7 @@ const read = (file: GeneratedFile) =>
 // The catalog lists exactly the dependencies of the stack, so the file as a whole is new in every stack.
 const listedOneByLine = new Set(["pnpm-workspace.yaml"]);
 
-const fileFacets = (file: GeneratedFile) =>
+const fileFacets = (file: Pick<GeneratedFile, "content" | "path">) =>
   listedOneByLine.has(file.path)
     ? file.content
         .split("\n")
@@ -53,6 +54,7 @@ const choiceFacets = (stack: Stack, size: number) =>
 export const pnpmFacets = (stack: Stack, generation: Generation): Facets =>
   new Set([
     ...generation.files.filter(read).flatMap(fileFacets),
+    ...renderEnvFiles(generation.read).flatMap(fileFacets),
     `setup ${digest(JSON.stringify(generation.setup))}`,
     ...choiceFacets(stack, 3),
   ]);

@@ -9,6 +9,7 @@ import {
 
 import type { Facets } from "#/coverage.ts";
 import { bunFacets, pnpmFacets } from "#/coverage.ts";
+import { renderEnvFiles } from "#/env-files.ts";
 import { registry } from "#/registry.ts";
 import { stackLabel, taskLabel } from "#/stack-label.ts";
 import {
@@ -96,7 +97,10 @@ export const verifiedOutput = async (
 
       return {
         facets: facetsOf(stack, generation),
-        fingerprint: await fingerprint(generation),
+        fingerprint: await fingerprint({
+          ...generation,
+          envFiles: renderEnvFiles(generation.read),
+        }),
       };
     })();
     outputs.set(label, pending);

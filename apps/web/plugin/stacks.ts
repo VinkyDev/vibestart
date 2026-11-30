@@ -9,7 +9,12 @@ import {
   legalStacks,
   packageManagers,
 } from "@vibestart/core";
-import { verificationOf, registry, stackLabel } from "@vibestart/integrations";
+import {
+  registry,
+  renderEnvFiles,
+  stackLabel,
+  verificationOf,
+} from "@vibestart/integrations";
 import type { VerificationMatch } from "@vibestart/integrations";
 
 import type {
@@ -122,7 +127,7 @@ export const project = async (label: string, key: string): Promise<Project> => {
     throw new Error(`No legal stack is labeled "${label}" with add-ons ${key}`);
   }
 
-  const { files, gettingStarted, setup } = await generate(
+  const { files, gettingStarted, read, setup } = await generate(
     registry,
     {
       addons,
@@ -134,6 +139,7 @@ export const project = async (label: string, key: string): Promise<Project> => {
   );
 
   return {
+    envFiles: renderEnvFiles(read),
     files,
     gettingStarted,
     setup,

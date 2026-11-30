@@ -6,7 +6,7 @@ Three gates, each pinning something different:
 - **Golden** (`vp test`): `golden/*` must match generator output byte for byte, and together they use every integration. `vp run stacks goldens` rewrites them.
 - **Verification** (`vp run stacks verify`): generate, install, run `setup`, then `vp run ready` inside the project. A pass is a record of the output's SHA-256 fingerprint, time, and environment. A task whose fingerprint already has a record is skipped. Records count only from CI (see [CI](#ci)).
 
-The fingerprint covers what `vp run ready` reads: every generated file except documentation (`*.md`), and the setup commands. It does not cover resolved dependency versions. "Verified" means it passed against the dependencies resolved at that moment; `vp run deps update` moves the pins, which changes the output of every stack they reach, so CI re-verifies the stacks that cover them.
+The fingerprint includes the generated files except documentation (`*.md`), the generated `.env` paths and defaults, and the setup commands. The `.env` inputs come from the generator before CI-specific database credentials or per-project secrets are applied. "Verified" means the stack passed against the dependencies resolved at that moment. `vp run deps update` moves the pins, which changes the output of every stack they reach and triggers CI verification for the stacks that cover them.
 
 ## Coverage
 
@@ -14,7 +14,7 @@ Stacks share most of their output: a database changes `packages/db` and a few fi
 
 A **facet** is one thing `ready` exercises in an output (`coverage.ts`). A pass vouches for every facet of its output, and a stack is **covered** when every one of its facets has a pass:
 
-- **Under pnpm**: each file `ready` reads, by path and content; each line of `pnpm-workspace.yaml`, whose catalog lists exactly the stack's dependencies; the setup commands; and every three of the stack's choices together, an empty kind included. A file is checked against its contexts, and a context is the choices that render the files beside it, so a bug that needs three choices to meet is still run.
+- **Under pnpm**: each file `ready` reads, by path and content, including the generated `.env` defaults; each line of `pnpm-workspace.yaml`, whose catalog lists exactly the stack's dependencies; the setup commands; and every three of the stack's choices together, an empty kind included. A file is checked against its contexts, and a context is the choices that render the files beside it, so a bug that needs three choices to meet is still run.
 - **Under Bun**: Bun and pnpm generate the same sources and tests (`bun-sources.test.ts`), so a Bun pass only vouches for what Bun installs: each dependency name, catalog range, override, and trusted package, and every two choices together.
 
 `stacks plan` picks the runs: the goldens' pnpm tasks first, then, greedily, the stack that covers the most facets no pass has, the first label on a tie. Passes already recorded count first, so a template change runs only what covers the facets it changed. From an empty store, about a quarter of the stacks under pnpm and a few under Bun cover all of them (`verification-store.test.ts` holds the plan under half and a tenth).
@@ -28,7 +28,7 @@ Two classes stand outside the facets:
 
 ## Running at scale
 
-`verify` runs stacks concurrently (`--jobs`). Each takes its own e2e ports from 20000 through `E2E_TEST_PORT`, below the ephemeral ranges of Linux and macOS; integration tests run in process and listen on none. Database stacks reach their server at `STACKS_POSTGRES_URL`, `STACKS_MYSQL_URL`, or `STACKS_MONGODB_URL`.
+`verify` runs stacks concurrently (`--jobs`). Each worker reuses a pair of e2e ports from 20000 to 32767 across its tasks. `E2E_TEST_PORT` sets the first port of the pair. Integration tests run in process without listening on a port. Database stacks reach their server at `STACKS_POSTGRES_URL`, `STACKS_MYSQL_URL`, or `STACKS_MONGODB_URL`.
 
 On CI, a passing task's project directory is removed after its record is written, keeping disk use from accumulating across the batch. Its log and record remain in the output directory. Failed projects and local runs keep their project directories for debugging.
 
@@ -45,7 +45,7 @@ Records live on the orphan `verification` branch as `<platform>/<fingerprint>.js
 `.github/workflows/ci.yml` is one workflow for pull requests and `main`:
 
 1. `ready` runs `vp run ready`.
-2. `plan` collects evidence, pulls the store and that evidence, and prints the jobs for the fewest tasks whose passes cover every task no record covers. Linux tasks split across up to sixteen shards, with two stacks at a time per runner; the Windows tasks run on a single runner. A change that touches no generated output plans no job.
+2. `stacks plan --evidence <dir>` collects evidence, pulls the store and that evidence, and prints the jobs for the fewest tasks whose passes cover every task no record covers. These steps share the analysis of each task's output. Linux tasks split across up to sixteen shards, with two stacks at a time per runner; the Windows tasks run on a single runner. A change that touches no generated output plans no job.
 3. `verify` runs each planned job. Linux runs PostgreSQL 18, MySQL 8.4, and MongoDB 8 as service containers; Windows starts the PostgreSQL 17 its runner image ships, and installs MySQL 8.4 and MongoDB 7.0. A job uploads its passes as it goes, so a job that fails or times out keeps what it finished.
 4. `studio` builds the Studio and checks mode switching in desktop and mobile Chromium; `effect` smoke-tests the production golden image, including repeated migrations and authenticated RPC.
 5. `ci`, the one required check, passes when `ready`, `plan`, `studio`, and `effect` passed and `verify` passed or had nothing to run.
