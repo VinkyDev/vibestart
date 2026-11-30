@@ -93,8 +93,8 @@ const missingTodoAsNull = (error: Error) => {
   throw error;
 };
 
-export const todoRoutes = ({ db }: Services) => {
-  return new OpenAPIHono()
+export const todoRoutes = ({ db }: Services) =>
+  new OpenAPIHono()
     .openapi(listTodos, async (c) =>
       c.json(await db.todo.findMany({ orderBy: { id: "asc" } }), 200)
     )
@@ -117,4 +117,3 @@ export const todoRoutes = ({ db }: Services) => {
 
       return row === null ? c.json(todoNotFound, 404) : c.json(row, 200);
     });
-};
