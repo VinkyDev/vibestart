@@ -12,9 +12,17 @@ import { env } from "#src/env.ts";
 const publicDir = fileURLToPath(new URL("public", import.meta.url));
 
 if (existsSync(publicDir)) {
-  app
-    .use(serveStatic({ root: publicDir }))
-    .get("*", serveStatic({ root: publicDir, path: "index.html" }));
+  const index = serveStatic({ root: publicDir, path: "index.html" });
+  app.use(serveStatic({ root: publicDir })).get("*", async (c, next) => {
+    if (
+      /^\/(?:api|rpc|assets)(?:\/|$)/u.test(c.req.path) ||
+      !(c.req.header("Accept") ?? "").includes("text/html")
+    ) {
+      return await c.notFound();
+    }
+
+    return (await index(c, next)) ?? c.res;
+  });
 }
 
 const server = serve({ fetch: app.fetch, port: env.PORT }, ({ port }) => {

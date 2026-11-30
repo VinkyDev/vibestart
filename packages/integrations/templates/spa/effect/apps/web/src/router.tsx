@@ -9,7 +9,6 @@ export const createAppRouter = (history?: RouterHistory) =>
   createRouter({
     routeTree,
     history,
-    context: { session: null },
     defaultPreload: "intent",
     defaultPreloadStaleTime: 0,
     defaultPendingComponent: Loader,

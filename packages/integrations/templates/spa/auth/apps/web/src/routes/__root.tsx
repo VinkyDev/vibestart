@@ -10,7 +10,7 @@ import { TanStackRouterDevtools } from "@tanstack/react-router-devtools";
 import { ThemeProvider } from "next-themes";
 
 import { Header } from "#src/components/header.tsx";
-import { getSession } from "#src/lib/auth.ts";
+import { sessionQuery } from "#src/lib/session-query.ts";
 
 interface RouterContext {
   queryClient: QueryClient;
@@ -37,7 +37,9 @@ const RootLayout = () => (
 );
 
 export const Route = createRootRouteWithContext<RouterContext>()({
-  beforeLoad: async () => ({ session: await getSession() }),
+  beforeLoad: async ({ context }) => ({
+    session: await context.queryClient.query(sessionQuery),
+  }),
   head: () => ({
     meta: [{ title: "my-app" }],
   }),

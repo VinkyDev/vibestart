@@ -6,7 +6,7 @@ import { createQueryClient } from "#src/lib/query-client.ts";
 import { routeTree } from "#src/routeTree.gen.ts";
 
 export const getRouter = () => {
-  const queryClient = createQueryClient();
+  const queryClient = createQueryClient(60_000);
 
   const router = createRouter({
     routeTree,

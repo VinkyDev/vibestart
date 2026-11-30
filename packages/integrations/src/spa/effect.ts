@@ -8,6 +8,7 @@ import { homePage } from "#/web-pages.ts";
 const spaFiles = (ctx: Context) => {
   const router = "apps/web/src/router.tsx";
   const home = "apps/web/src/routes/index.tsx";
+  const source = templateContent(ctx, "spa/effect", router);
 
   return [
     ...templateFiles(ctx, "spa/effect", { except: [router] }),
@@ -18,13 +19,18 @@ const spaFiles = (ctx: Context) => {
     file(
       router,
       ctx.has("better-auth")
-        ? templateContent(ctx, "spa/effect", router)
-        : replaceOnce(
-            templateContent(ctx, "spa/effect", router),
-            "    context: { session: null },\n",
-            "",
+        ? replaceOnce(
+            replaceOnce(
+              source,
+              "import { routeTree }",
+              'import { createSessionCache } from "#src/lib/session-cache.ts";\nimport { routeTree }',
+              router
+            ),
+            "    routeTree,\n",
+            "    routeTree,\n    context: { sessionCache: createSessionCache() },\n",
             router
           )
+        : source
     ),
     ...homePage(ctx, home, true),
   ];

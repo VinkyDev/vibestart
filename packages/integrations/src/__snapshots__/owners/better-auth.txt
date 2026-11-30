@@ -5138,7 +5138,7 @@ const initials = (name: string) =>
 export const UserMenu = () => {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const { session } = useRouteContext({ from: "__root__" });
+  const { session, sessionCache } = useRouteContext({ from: "__root__" });
   const pathname = useLocation({ select: (location) => location.pathname });
 
   const signOut = async () => {
@@ -5151,6 +5151,7 @@ export const UserMenu = () => {
         return;
       }
 
+      sessionCache.invalidate();
       await router.invalidate();
       await router.navigate({ to: "/" });
     } catch {
@@ -7869,7 +7870,7 @@ import { createAuthClient } from "better-auth/react";
 
 export const authClient = createAuthClient();
 
-export type Session = typeof authClient.$Infer.Session;
+type Session = typeof authClient.$Infer.Session;
 
 export const getSession = async (): Promise<Session | null> => {
   const { data, error } = await authClient.getSession();
@@ -8351,6 +8352,742 @@ export const getSession = createServerFn({ method: "GET" }).handler(
   async () =>
     await getServices().auth.api.getSession({ headers: getRequestHeaders() })
 );
+
+# apps/web/src/lib/session-cache.ts · 32 stacks
+#   spa-effect-http-effect-rpc-postgres-better-auth-docker
+#   spa-effect-http-effect-rpc-postgres-better-auth-docker-e2e
+#   spa-effect-http-effect-rpc-postgres-better-auth-electron-docker
+#   spa-effect-http-effect-rpc-postgres-better-auth-electron-docker-e2e
+#   spa-effect-http-effect-rpc-postgres-better-auth-electron-expo-docker
+#   spa-effect-http-effect-rpc-postgres-better-auth-electron-expo-docker-e2e
+#   spa-effect-http-effect-rpc-postgres-better-auth-expo-docker
+#   spa-effect-http-effect-rpc-postgres-better-auth-expo-docker-e2e
+#   spa-effect-http-effect-rpc-postgres-better-auth-ui-sdk-docker
+#   spa-effect-http-effect-rpc-postgres-better-auth-ui-sdk-docker-e2e
+#   spa-effect-http-effect-rpc-postgres-better-auth-ui-sdk-electron-docker
+#   spa-effect-http-effect-rpc-postgres-better-auth-ui-sdk-electron-docker-e2e
+#   spa-effect-http-effect-rpc-postgres-better-auth-ui-sdk-electron-expo-docker
+#   spa-effect-http-effect-rpc-postgres-better-auth-ui-sdk-electron-expo-docker-e2e
+#   spa-effect-http-effect-rpc-postgres-better-auth-ui-sdk-expo-docker
+#   spa-effect-http-effect-rpc-postgres-better-auth-ui-sdk-expo-docker-e2e
+#   spa-effect-http-effect-rpc-sqlite-better-auth-docker
+#   spa-effect-http-effect-rpc-sqlite-better-auth-docker-e2e
+#   spa-effect-http-effect-rpc-sqlite-better-auth-electron-docker
+#   spa-effect-http-effect-rpc-sqlite-better-auth-electron-docker-e2e
+#   spa-effect-http-effect-rpc-sqlite-better-auth-electron-expo-docker
+#   spa-effect-http-effect-rpc-sqlite-better-auth-electron-expo-docker-e2e
+#   spa-effect-http-effect-rpc-sqlite-better-auth-expo-docker
+#   spa-effect-http-effect-rpc-sqlite-better-auth-expo-docker-e2e
+#   spa-effect-http-effect-rpc-sqlite-better-auth-ui-sdk-docker
+#   spa-effect-http-effect-rpc-sqlite-better-auth-ui-sdk-docker-e2e
+#   spa-effect-http-effect-rpc-sqlite-better-auth-ui-sdk-electron-docker
+#   spa-effect-http-effect-rpc-sqlite-better-auth-ui-sdk-electron-docker-e2e
+#   spa-effect-http-effect-rpc-sqlite-better-auth-ui-sdk-electron-expo-docker
+#   spa-effect-http-effect-rpc-sqlite-better-auth-ui-sdk-electron-expo-docker-e2e
+#   spa-effect-http-effect-rpc-sqlite-better-auth-ui-sdk-expo-docker
+#   spa-effect-http-effect-rpc-sqlite-better-auth-ui-sdk-expo-docker-e2e
+import { Effect, Exit } from "effect";
+
+import { getSession } from "#src/lib/auth.ts";
+
+export const createSessionCache = () => {
+  const [session, invalidate] = Effect.runSync(
+    Effect.cachedInvalidateWithTTL(
+      Effect.tryPromise({ try: getSession, catch: (error) => error }),
+      (exit) => (Exit.isSuccess(exit) ? "30 seconds" : 0)
+    )
+  );
+
+  return {
+    get: async () => await Effect.runPromise(session),
+    invalidate: () => {
+      Effect.runSync(invalidate);
+    },
+  };
+};
+
+# apps/web/src/lib/session-query.ts · 672 stacks
+#   spa-hono-mongodb-better-auth-bun-docker
+#   spa-hono-mongodb-better-auth-bun-docker-e2e
+#   spa-hono-mongodb-better-auth-docker
+#   spa-hono-mongodb-better-auth-docker-e2e
+#   spa-hono-mongodb-better-auth-electron-bun-docker
+#   spa-hono-mongodb-better-auth-electron-bun-docker-e2e
+#   spa-hono-mongodb-better-auth-electron-docker
+#   spa-hono-mongodb-better-auth-electron-docker-e2e
+#   spa-hono-mongodb-better-auth-electron-expo-bun-docker
+#   spa-hono-mongodb-better-auth-electron-expo-bun-docker-e2e
+#   spa-hono-mongodb-better-auth-electron-expo-docker
+#   spa-hono-mongodb-better-auth-electron-expo-docker-e2e
+#   spa-hono-mongodb-better-auth-expo-bun-docker
+#   spa-hono-mongodb-better-auth-expo-bun-docker-e2e
+#   spa-hono-mongodb-better-auth-expo-docker
+#   spa-hono-mongodb-better-auth-expo-docker-e2e
+#   spa-hono-mongodb-better-auth-ui-sdk-bun-docker
+#   spa-hono-mongodb-better-auth-ui-sdk-bun-docker-e2e
+#   spa-hono-mongodb-better-auth-ui-sdk-docker
+#   spa-hono-mongodb-better-auth-ui-sdk-docker-e2e
+#   spa-hono-mongodb-better-auth-ui-sdk-electron-bun-docker
+#   spa-hono-mongodb-better-auth-ui-sdk-electron-bun-docker-e2e
+#   spa-hono-mongodb-better-auth-ui-sdk-electron-docker
+#   spa-hono-mongodb-better-auth-ui-sdk-electron-docker-e2e
+#   spa-hono-mongodb-better-auth-ui-sdk-electron-expo-bun-docker
+#   spa-hono-mongodb-better-auth-ui-sdk-electron-expo-bun-docker-e2e
+#   spa-hono-mongodb-better-auth-ui-sdk-electron-expo-docker
+#   spa-hono-mongodb-better-auth-ui-sdk-electron-expo-docker-e2e
+#   spa-hono-mongodb-better-auth-ui-sdk-expo-bun-docker
+#   spa-hono-mongodb-better-auth-ui-sdk-expo-bun-docker-e2e
+#   spa-hono-mongodb-better-auth-ui-sdk-expo-docker
+#   spa-hono-mongodb-better-auth-ui-sdk-expo-docker-e2e
+#   spa-hono-mysql-better-auth-bun-docker
+#   spa-hono-mysql-better-auth-bun-docker-e2e
+#   spa-hono-mysql-better-auth-docker
+#   spa-hono-mysql-better-auth-docker-e2e
+#   spa-hono-mysql-better-auth-electron-bun-docker
+#   spa-hono-mysql-better-auth-electron-bun-docker-e2e
+#   spa-hono-mysql-better-auth-electron-docker
+#   spa-hono-mysql-better-auth-electron-docker-e2e
+#   spa-hono-mysql-better-auth-electron-expo-bun-docker
+#   spa-hono-mysql-better-auth-electron-expo-bun-docker-e2e
+#   spa-hono-mysql-better-auth-electron-expo-docker
+#   spa-hono-mysql-better-auth-electron-expo-docker-e2e
+#   spa-hono-mysql-better-auth-electron-expo-workers
+#   spa-hono-mysql-better-auth-electron-expo-workers-e2e
+#   spa-hono-mysql-better-auth-electron-workers
+#   spa-hono-mysql-better-auth-electron-workers-e2e
+#   spa-hono-mysql-better-auth-expo-bun-docker
+#   spa-hono-mysql-better-auth-expo-bun-docker-e2e
+#   spa-hono-mysql-better-auth-expo-docker
+#   spa-hono-mysql-better-auth-expo-docker-e2e
+#   spa-hono-mysql-better-auth-expo-workers
+#   spa-hono-mysql-better-auth-expo-workers-e2e
+#   spa-hono-mysql-better-auth-ui-sdk-bun-docker
+#   spa-hono-mysql-better-auth-ui-sdk-bun-docker-e2e
+#   spa-hono-mysql-better-auth-ui-sdk-docker
+#   spa-hono-mysql-better-auth-ui-sdk-docker-e2e
+#   spa-hono-mysql-better-auth-ui-sdk-electron-bun-docker
+#   spa-hono-mysql-better-auth-ui-sdk-electron-bun-docker-e2e
+#   spa-hono-mysql-better-auth-ui-sdk-electron-docker
+#   spa-hono-mysql-better-auth-ui-sdk-electron-docker-e2e
+#   spa-hono-mysql-better-auth-ui-sdk-electron-expo-bun-docker
+#   spa-hono-mysql-better-auth-ui-sdk-electron-expo-bun-docker-e2e
+#   spa-hono-mysql-better-auth-ui-sdk-electron-expo-docker
+#   spa-hono-mysql-better-auth-ui-sdk-electron-expo-docker-e2e
+#   spa-hono-mysql-better-auth-ui-sdk-electron-expo-workers
+#   spa-hono-mysql-better-auth-ui-sdk-electron-expo-workers-e2e
+#   spa-hono-mysql-better-auth-ui-sdk-electron-workers
+#   spa-hono-mysql-better-auth-ui-sdk-electron-workers-e2e
+#   spa-hono-mysql-better-auth-ui-sdk-expo-bun-docker
+#   spa-hono-mysql-better-auth-ui-sdk-expo-bun-docker-e2e
+#   spa-hono-mysql-better-auth-ui-sdk-expo-docker
+#   spa-hono-mysql-better-auth-ui-sdk-expo-docker-e2e
+#   spa-hono-mysql-better-auth-ui-sdk-expo-workers
+#   spa-hono-mysql-better-auth-ui-sdk-expo-workers-e2e
+#   spa-hono-mysql-better-auth-ui-sdk-workers
+#   spa-hono-mysql-better-auth-ui-sdk-workers-e2e
+#   spa-hono-mysql-better-auth-workers
+#   spa-hono-mysql-better-auth-workers-e2e
+#   spa-hono-mysql-prisma-better-auth-bun-docker
+#   spa-hono-mysql-prisma-better-auth-bun-docker-e2e
+#   spa-hono-mysql-prisma-better-auth-docker
+#   spa-hono-mysql-prisma-better-auth-docker-e2e
+#   spa-hono-mysql-prisma-better-auth-electron-bun-docker
+#   spa-hono-mysql-prisma-better-auth-electron-bun-docker-e2e
+#   spa-hono-mysql-prisma-better-auth-electron-docker
+#   spa-hono-mysql-prisma-better-auth-electron-docker-e2e
+#   spa-hono-mysql-prisma-better-auth-electron-expo-bun-docker
+#   spa-hono-mysql-prisma-better-auth-electron-expo-bun-docker-e2e
+#   spa-hono-mysql-prisma-better-auth-electron-expo-docker
+#   spa-hono-mysql-prisma-better-auth-electron-expo-docker-e2e
+#   spa-hono-mysql-prisma-better-auth-expo-bun-docker
+#   spa-hono-mysql-prisma-better-auth-expo-bun-docker-e2e
+#   spa-hono-mysql-prisma-better-auth-expo-docker
+#   spa-hono-mysql-prisma-better-auth-expo-docker-e2e
+#   spa-hono-mysql-prisma-better-auth-ui-sdk-bun-docker
+#   spa-hono-mysql-prisma-better-auth-ui-sdk-bun-docker-e2e
+#   spa-hono-mysql-prisma-better-auth-ui-sdk-docker
+#   spa-hono-mysql-prisma-better-auth-ui-sdk-docker-e2e
+#   spa-hono-mysql-prisma-better-auth-ui-sdk-electron-bun-docker
+#   spa-hono-mysql-prisma-better-auth-ui-sdk-electron-bun-docker-e2e
+#   spa-hono-mysql-prisma-better-auth-ui-sdk-electron-docker
+#   spa-hono-mysql-prisma-better-auth-ui-sdk-electron-docker-e2e
+#   spa-hono-mysql-prisma-better-auth-ui-sdk-electron-expo-bun-docker
+#   spa-hono-mysql-prisma-better-auth-ui-sdk-electron-expo-bun-docker-e2e
+#   spa-hono-mysql-prisma-better-auth-ui-sdk-electron-expo-docker
+#   spa-hono-mysql-prisma-better-auth-ui-sdk-electron-expo-docker-e2e
+#   spa-hono-mysql-prisma-better-auth-ui-sdk-expo-bun-docker
+#   spa-hono-mysql-prisma-better-auth-ui-sdk-expo-bun-docker-e2e
+#   spa-hono-mysql-prisma-better-auth-ui-sdk-expo-docker
+#   spa-hono-mysql-prisma-better-auth-ui-sdk-expo-docker-e2e
+#   spa-hono-openapi-mongodb-better-auth-bun-docker
+#   spa-hono-openapi-mongodb-better-auth-bun-docker-e2e
+#   spa-hono-openapi-mongodb-better-auth-docker
+#   spa-hono-openapi-mongodb-better-auth-docker-e2e
+#   spa-hono-openapi-mongodb-better-auth-electron-bun-docker
+#   spa-hono-openapi-mongodb-better-auth-electron-bun-docker-e2e
+#   spa-hono-openapi-mongodb-better-auth-electron-docker
+#   spa-hono-openapi-mongodb-better-auth-electron-docker-e2e
+#   spa-hono-openapi-mongodb-better-auth-electron-expo-bun-docker
+#   spa-hono-openapi-mongodb-better-auth-electron-expo-bun-docker-e2e
+#   spa-hono-openapi-mongodb-better-auth-electron-expo-docker
+#   spa-hono-openapi-mongodb-better-auth-electron-expo-docker-e2e
+#   spa-hono-openapi-mongodb-better-auth-expo-bun-docker
+#   spa-hono-openapi-mongodb-better-auth-expo-bun-docker-e2e
+#   spa-hono-openapi-mongodb-better-auth-expo-docker
+#   spa-hono-openapi-mongodb-better-auth-expo-docker-e2e
+#   spa-hono-openapi-mongodb-better-auth-ui-sdk-bun-docker
+#   spa-hono-openapi-mongodb-better-auth-ui-sdk-bun-docker-e2e
+#   spa-hono-openapi-mongodb-better-auth-ui-sdk-docker
+#   spa-hono-openapi-mongodb-better-auth-ui-sdk-docker-e2e
+#   spa-hono-openapi-mongodb-better-auth-ui-sdk-electron-bun-docker
+#   spa-hono-openapi-mongodb-better-auth-ui-sdk-electron-bun-docker-e2e
+#   spa-hono-openapi-mongodb-better-auth-ui-sdk-electron-docker
+#   spa-hono-openapi-mongodb-better-auth-ui-sdk-electron-docker-e2e
+#   spa-hono-openapi-mongodb-better-auth-ui-sdk-electron-expo-bun-docker
+#   spa-hono-openapi-mongodb-better-auth-ui-sdk-electron-expo-bun-docker-e2e
+#   spa-hono-openapi-mongodb-better-auth-ui-sdk-electron-expo-docker
+#   spa-hono-openapi-mongodb-better-auth-ui-sdk-electron-expo-docker-e2e
+#   spa-hono-openapi-mongodb-better-auth-ui-sdk-expo-bun-docker
+#   spa-hono-openapi-mongodb-better-auth-ui-sdk-expo-bun-docker-e2e
+#   spa-hono-openapi-mongodb-better-auth-ui-sdk-expo-docker
+#   spa-hono-openapi-mongodb-better-auth-ui-sdk-expo-docker-e2e
+#   spa-hono-openapi-mysql-better-auth-bun-docker
+#   spa-hono-openapi-mysql-better-auth-bun-docker-e2e
+#   spa-hono-openapi-mysql-better-auth-docker
+#   spa-hono-openapi-mysql-better-auth-docker-e2e
+#   spa-hono-openapi-mysql-better-auth-electron-bun-docker
+#   spa-hono-openapi-mysql-better-auth-electron-bun-docker-e2e
+#   spa-hono-openapi-mysql-better-auth-electron-docker
+#   spa-hono-openapi-mysql-better-auth-electron-docker-e2e
+#   spa-hono-openapi-mysql-better-auth-electron-expo-bun-docker
+#   spa-hono-openapi-mysql-better-auth-electron-expo-bun-docker-e2e
+#   spa-hono-openapi-mysql-better-auth-electron-expo-docker
+#   spa-hono-openapi-mysql-better-auth-electron-expo-docker-e2e
+#   spa-hono-openapi-mysql-better-auth-electron-expo-workers
+#   spa-hono-openapi-mysql-better-auth-electron-expo-workers-e2e
+#   spa-hono-openapi-mysql-better-auth-electron-workers
+#   spa-hono-openapi-mysql-better-auth-electron-workers-e2e
+#   spa-hono-openapi-mysql-better-auth-expo-bun-docker
+#   spa-hono-openapi-mysql-better-auth-expo-bun-docker-e2e
+#   spa-hono-openapi-mysql-better-auth-expo-docker
+#   spa-hono-openapi-mysql-better-auth-expo-docker-e2e
+#   spa-hono-openapi-mysql-better-auth-expo-workers
+#   spa-hono-openapi-mysql-better-auth-expo-workers-e2e
+#   spa-hono-openapi-mysql-better-auth-ui-sdk-bun-docker
+#   spa-hono-openapi-mysql-better-auth-ui-sdk-bun-docker-e2e
+#   spa-hono-openapi-mysql-better-auth-ui-sdk-docker
+#   spa-hono-openapi-mysql-better-auth-ui-sdk-docker-e2e
+#   spa-hono-openapi-mysql-better-auth-ui-sdk-electron-bun-docker
+#   spa-hono-openapi-mysql-better-auth-ui-sdk-electron-bun-docker-e2e
+#   spa-hono-openapi-mysql-better-auth-ui-sdk-electron-docker
+#   spa-hono-openapi-mysql-better-auth-ui-sdk-electron-docker-e2e
+#   spa-hono-openapi-mysql-better-auth-ui-sdk-electron-expo-bun-docker
+#   spa-hono-openapi-mysql-better-auth-ui-sdk-electron-expo-bun-docker-e2e
+#   spa-hono-openapi-mysql-better-auth-ui-sdk-electron-expo-docker
+#   spa-hono-openapi-mysql-better-auth-ui-sdk-electron-expo-docker-e2e
+#   spa-hono-openapi-mysql-better-auth-ui-sdk-electron-expo-workers
+#   spa-hono-openapi-mysql-better-auth-ui-sdk-electron-expo-workers-e2e
+#   spa-hono-openapi-mysql-better-auth-ui-sdk-electron-workers
+#   spa-hono-openapi-mysql-better-auth-ui-sdk-electron-workers-e2e
+#   spa-hono-openapi-mysql-better-auth-ui-sdk-expo-bun-docker
+#   spa-hono-openapi-mysql-better-auth-ui-sdk-expo-bun-docker-e2e
+#   spa-hono-openapi-mysql-better-auth-ui-sdk-expo-docker
+#   spa-hono-openapi-mysql-better-auth-ui-sdk-expo-docker-e2e
+#   spa-hono-openapi-mysql-better-auth-ui-sdk-expo-workers
+#   spa-hono-openapi-mysql-better-auth-ui-sdk-expo-workers-e2e
+#   spa-hono-openapi-mysql-better-auth-ui-sdk-workers
+#   spa-hono-openapi-mysql-better-auth-ui-sdk-workers-e2e
+#   spa-hono-openapi-mysql-better-auth-workers
+#   spa-hono-openapi-mysql-better-auth-workers-e2e
+#   spa-hono-openapi-mysql-prisma-better-auth-bun-docker
+#   spa-hono-openapi-mysql-prisma-better-auth-bun-docker-e2e
+#   spa-hono-openapi-mysql-prisma-better-auth-docker
+#   spa-hono-openapi-mysql-prisma-better-auth-docker-e2e
+#   spa-hono-openapi-mysql-prisma-better-auth-electron-bun-docker
+#   spa-hono-openapi-mysql-prisma-better-auth-electron-bun-docker-e2e
+#   spa-hono-openapi-mysql-prisma-better-auth-electron-docker
+#   spa-hono-openapi-mysql-prisma-better-auth-electron-docker-e2e
+#   spa-hono-openapi-mysql-prisma-better-auth-electron-expo-bun-docker
+#   spa-hono-openapi-mysql-prisma-better-auth-electron-expo-bun-docker-e2e
+#   spa-hono-openapi-mysql-prisma-better-auth-electron-expo-docker
+#   spa-hono-openapi-mysql-prisma-better-auth-electron-expo-docker-e2e
+#   spa-hono-openapi-mysql-prisma-better-auth-expo-bun-docker
+#   spa-hono-openapi-mysql-prisma-better-auth-expo-bun-docker-e2e
+#   spa-hono-openapi-mysql-prisma-better-auth-expo-docker
+#   spa-hono-openapi-mysql-prisma-better-auth-expo-docker-e2e
+#   spa-hono-openapi-mysql-prisma-better-auth-ui-sdk-bun-docker
+#   spa-hono-openapi-mysql-prisma-better-auth-ui-sdk-bun-docker-e2e
+#   spa-hono-openapi-mysql-prisma-better-auth-ui-sdk-docker
+#   spa-hono-openapi-mysql-prisma-better-auth-ui-sdk-docker-e2e
+#   spa-hono-openapi-mysql-prisma-better-auth-ui-sdk-electron-bun-docker
+#   spa-hono-openapi-mysql-prisma-better-auth-ui-sdk-electron-bun-docker-e2e
+#   spa-hono-openapi-mysql-prisma-better-auth-ui-sdk-electron-docker
+#   spa-hono-openapi-mysql-prisma-better-auth-ui-sdk-electron-docker-e2e
+#   spa-hono-openapi-mysql-prisma-better-auth-ui-sdk-electron-expo-bun-docker
+#   spa-hono-openapi-mysql-prisma-better-auth-ui-sdk-electron-expo-bun-docker-e2e
+#   spa-hono-openapi-mysql-prisma-better-auth-ui-sdk-electron-expo-docker
+#   spa-hono-openapi-mysql-prisma-better-auth-ui-sdk-electron-expo-docker-e2e
+#   spa-hono-openapi-mysql-prisma-better-auth-ui-sdk-expo-bun-docker
+#   spa-hono-openapi-mysql-prisma-better-auth-ui-sdk-expo-bun-docker-e2e
+#   spa-hono-openapi-mysql-prisma-better-auth-ui-sdk-expo-docker
+#   spa-hono-openapi-mysql-prisma-better-auth-ui-sdk-expo-docker-e2e
+#   spa-hono-openapi-postgres-better-auth-bun-docker
+#   spa-hono-openapi-postgres-better-auth-bun-docker-e2e
+#   spa-hono-openapi-postgres-better-auth-docker
+#   spa-hono-openapi-postgres-better-auth-docker-e2e
+#   spa-hono-openapi-postgres-better-auth-electron-bun-docker
+#   spa-hono-openapi-postgres-better-auth-electron-bun-docker-e2e
+#   spa-hono-openapi-postgres-better-auth-electron-docker
+#   spa-hono-openapi-postgres-better-auth-electron-docker-e2e
+#   spa-hono-openapi-postgres-better-auth-electron-expo-bun-docker
+#   spa-hono-openapi-postgres-better-auth-electron-expo-bun-docker-e2e
+#   spa-hono-openapi-postgres-better-auth-electron-expo-docker
+#   spa-hono-openapi-postgres-better-auth-electron-expo-docker-e2e
+#   spa-hono-openapi-postgres-better-auth-electron-expo-workers
+#   spa-hono-openapi-postgres-better-auth-electron-expo-workers-e2e
+#   spa-hono-openapi-postgres-better-auth-electron-workers
+#   spa-hono-openapi-postgres-better-auth-electron-workers-e2e
+#   spa-hono-openapi-postgres-better-auth-expo-bun-docker
+#   spa-hono-openapi-postgres-better-auth-expo-bun-docker-e2e
+#   spa-hono-openapi-postgres-better-auth-expo-docker
+#   spa-hono-openapi-postgres-better-auth-expo-docker-e2e
+#   spa-hono-openapi-postgres-better-auth-expo-workers
+#   spa-hono-openapi-postgres-better-auth-expo-workers-e2e
+#   spa-hono-openapi-postgres-better-auth-ui-sdk-bun-docker
+#   spa-hono-openapi-postgres-better-auth-ui-sdk-bun-docker-e2e
+#   spa-hono-openapi-postgres-better-auth-ui-sdk-docker
+#   spa-hono-openapi-postgres-better-auth-ui-sdk-docker-e2e
+#   spa-hono-openapi-postgres-better-auth-ui-sdk-electron-bun-docker
+#   spa-hono-openapi-postgres-better-auth-ui-sdk-electron-bun-docker-e2e
+#   spa-hono-openapi-postgres-better-auth-ui-sdk-electron-docker
+#   spa-hono-openapi-postgres-better-auth-ui-sdk-electron-docker-e2e
+#   spa-hono-openapi-postgres-better-auth-ui-sdk-electron-expo-bun-docker
+#   spa-hono-openapi-postgres-better-auth-ui-sdk-electron-expo-bun-docker-e2e
+#   spa-hono-openapi-postgres-better-auth-ui-sdk-electron-expo-docker
+#   spa-hono-openapi-postgres-better-auth-ui-sdk-electron-expo-docker-e2e
+#   spa-hono-openapi-postgres-better-auth-ui-sdk-electron-expo-workers
+#   spa-hono-openapi-postgres-better-auth-ui-sdk-electron-expo-workers-e2e
+#   spa-hono-openapi-postgres-better-auth-ui-sdk-electron-workers
+#   spa-hono-openapi-postgres-better-auth-ui-sdk-electron-workers-e2e
+#   spa-hono-openapi-postgres-better-auth-ui-sdk-expo-bun-docker
+#   spa-hono-openapi-postgres-better-auth-ui-sdk-expo-bun-docker-e2e
+#   spa-hono-openapi-postgres-better-auth-ui-sdk-expo-docker
+#   spa-hono-openapi-postgres-better-auth-ui-sdk-expo-docker-e2e
+#   spa-hono-openapi-postgres-better-auth-ui-sdk-expo-workers
+#   spa-hono-openapi-postgres-better-auth-ui-sdk-expo-workers-e2e
+#   spa-hono-openapi-postgres-better-auth-ui-sdk-workers
+#   spa-hono-openapi-postgres-better-auth-ui-sdk-workers-e2e
+#   spa-hono-openapi-postgres-better-auth-workers
+#   spa-hono-openapi-postgres-better-auth-workers-e2e
+#   spa-hono-openapi-postgres-prisma-better-auth-bun-docker
+#   spa-hono-openapi-postgres-prisma-better-auth-bun-docker-e2e
+#   spa-hono-openapi-postgres-prisma-better-auth-docker
+#   spa-hono-openapi-postgres-prisma-better-auth-docker-e2e
+#   spa-hono-openapi-postgres-prisma-better-auth-electron-bun-docker
+#   spa-hono-openapi-postgres-prisma-better-auth-electron-bun-docker-e2e
+#   spa-hono-openapi-postgres-prisma-better-auth-electron-docker
+#   spa-hono-openapi-postgres-prisma-better-auth-electron-docker-e2e
+#   spa-hono-openapi-postgres-prisma-better-auth-electron-expo-bun-docker
+#   spa-hono-openapi-postgres-prisma-better-auth-electron-expo-bun-docker-e2e
+#   spa-hono-openapi-postgres-prisma-better-auth-electron-expo-docker
+#   spa-hono-openapi-postgres-prisma-better-auth-electron-expo-docker-e2e
+#   spa-hono-openapi-postgres-prisma-better-auth-expo-bun-docker
+#   spa-hono-openapi-postgres-prisma-better-auth-expo-bun-docker-e2e
+#   spa-hono-openapi-postgres-prisma-better-auth-expo-docker
+#   spa-hono-openapi-postgres-prisma-better-auth-expo-docker-e2e
+#   spa-hono-openapi-postgres-prisma-better-auth-ui-sdk-bun-docker
+#   spa-hono-openapi-postgres-prisma-better-auth-ui-sdk-bun-docker-e2e
+#   spa-hono-openapi-postgres-prisma-better-auth-ui-sdk-docker
+#   spa-hono-openapi-postgres-prisma-better-auth-ui-sdk-docker-e2e
+#   spa-hono-openapi-postgres-prisma-better-auth-ui-sdk-electron-bun-docker
+#   spa-hono-openapi-postgres-prisma-better-auth-ui-sdk-electron-bun-docker-e2e
+#   spa-hono-openapi-postgres-prisma-better-auth-ui-sdk-electron-docker
+#   spa-hono-openapi-postgres-prisma-better-auth-ui-sdk-electron-docker-e2e
+#   spa-hono-openapi-postgres-prisma-better-auth-ui-sdk-electron-expo-bun-docker
+#   spa-hono-openapi-postgres-prisma-better-auth-ui-sdk-electron-expo-bun-docker-e2e
+#   spa-hono-openapi-postgres-prisma-better-auth-ui-sdk-electron-expo-docker
+#   spa-hono-openapi-postgres-prisma-better-auth-ui-sdk-electron-expo-docker-e2e
+#   spa-hono-openapi-postgres-prisma-better-auth-ui-sdk-expo-bun-docker
+#   spa-hono-openapi-postgres-prisma-better-auth-ui-sdk-expo-bun-docker-e2e
+#   spa-hono-openapi-postgres-prisma-better-auth-ui-sdk-expo-docker
+#   spa-hono-openapi-postgres-prisma-better-auth-ui-sdk-expo-docker-e2e
+#   spa-hono-openapi-sqlite-better-auth-bun-docker
+#   spa-hono-openapi-sqlite-better-auth-bun-docker-e2e
+#   spa-hono-openapi-sqlite-better-auth-docker
+#   spa-hono-openapi-sqlite-better-auth-docker-e2e
+#   spa-hono-openapi-sqlite-better-auth-electron-bun-docker
+#   spa-hono-openapi-sqlite-better-auth-electron-bun-docker-e2e
+#   spa-hono-openapi-sqlite-better-auth-electron-docker
+#   spa-hono-openapi-sqlite-better-auth-electron-docker-e2e
+#   spa-hono-openapi-sqlite-better-auth-electron-expo-bun-docker
+#   spa-hono-openapi-sqlite-better-auth-electron-expo-bun-docker-e2e
+#   spa-hono-openapi-sqlite-better-auth-electron-expo-docker
+#   spa-hono-openapi-sqlite-better-auth-electron-expo-docker-e2e
+#   spa-hono-openapi-sqlite-better-auth-expo-bun-docker
+#   spa-hono-openapi-sqlite-better-auth-expo-bun-docker-e2e
+#   spa-hono-openapi-sqlite-better-auth-expo-docker
+#   spa-hono-openapi-sqlite-better-auth-expo-docker-e2e
+#   spa-hono-openapi-sqlite-better-auth-ui-sdk-bun-docker
+#   spa-hono-openapi-sqlite-better-auth-ui-sdk-bun-docker-e2e
+#   spa-hono-openapi-sqlite-better-auth-ui-sdk-docker
+#   spa-hono-openapi-sqlite-better-auth-ui-sdk-docker-e2e
+#   spa-hono-openapi-sqlite-better-auth-ui-sdk-electron-bun-docker
+#   spa-hono-openapi-sqlite-better-auth-ui-sdk-electron-bun-docker-e2e
+#   spa-hono-openapi-sqlite-better-auth-ui-sdk-electron-docker
+#   spa-hono-openapi-sqlite-better-auth-ui-sdk-electron-docker-e2e
+#   spa-hono-openapi-sqlite-better-auth-ui-sdk-electron-expo-bun-docker
+#   spa-hono-openapi-sqlite-better-auth-ui-sdk-electron-expo-bun-docker-e2e
+#   spa-hono-openapi-sqlite-better-auth-ui-sdk-electron-expo-docker
+#   spa-hono-openapi-sqlite-better-auth-ui-sdk-electron-expo-docker-e2e
+#   spa-hono-openapi-sqlite-better-auth-ui-sdk-expo-bun-docker
+#   spa-hono-openapi-sqlite-better-auth-ui-sdk-expo-bun-docker-e2e
+#   spa-hono-openapi-sqlite-better-auth-ui-sdk-expo-docker
+#   spa-hono-openapi-sqlite-better-auth-ui-sdk-expo-docker-e2e
+#   spa-hono-orpc-mongodb-better-auth-bun-docker
+#   spa-hono-orpc-mongodb-better-auth-bun-docker-e2e
+#   spa-hono-orpc-mongodb-better-auth-docker
+#   spa-hono-orpc-mongodb-better-auth-docker-e2e
+#   spa-hono-orpc-mongodb-better-auth-electron-bun-docker
+#   spa-hono-orpc-mongodb-better-auth-electron-bun-docker-e2e
+#   spa-hono-orpc-mongodb-better-auth-electron-docker
+#   spa-hono-orpc-mongodb-better-auth-electron-docker-e2e
+#   spa-hono-orpc-mongodb-better-auth-electron-expo-bun-docker
+#   spa-hono-orpc-mongodb-better-auth-electron-expo-bun-docker-e2e
+#   spa-hono-orpc-mongodb-better-auth-electron-expo-docker
+#   spa-hono-orpc-mongodb-better-auth-electron-expo-docker-e2e
+#   spa-hono-orpc-mongodb-better-auth-expo-bun-docker
+#   spa-hono-orpc-mongodb-better-auth-expo-bun-docker-e2e
+#   spa-hono-orpc-mongodb-better-auth-expo-docker
+#   spa-hono-orpc-mongodb-better-auth-expo-docker-e2e
+#   spa-hono-orpc-mongodb-better-auth-ui-sdk-bun-docker
+#   spa-hono-orpc-mongodb-better-auth-ui-sdk-bun-docker-e2e
+#   spa-hono-orpc-mongodb-better-auth-ui-sdk-docker
+#   spa-hono-orpc-mongodb-better-auth-ui-sdk-docker-e2e
+#   spa-hono-orpc-mongodb-better-auth-ui-sdk-electron-bun-docker
+#   spa-hono-orpc-mongodb-better-auth-ui-sdk-electron-bun-docker-e2e
+#   spa-hono-orpc-mongodb-better-auth-ui-sdk-electron-docker
+#   spa-hono-orpc-mongodb-better-auth-ui-sdk-electron-docker-e2e
+#   spa-hono-orpc-mongodb-better-auth-ui-sdk-electron-expo-bun-docker
+#   spa-hono-orpc-mongodb-better-auth-ui-sdk-electron-expo-bun-docker-e2e
+#   spa-hono-orpc-mongodb-better-auth-ui-sdk-electron-expo-docker
+#   spa-hono-orpc-mongodb-better-auth-ui-sdk-electron-expo-docker-e2e
+#   spa-hono-orpc-mongodb-better-auth-ui-sdk-expo-bun-docker
+#   spa-hono-orpc-mongodb-better-auth-ui-sdk-expo-bun-docker-e2e
+#   spa-hono-orpc-mongodb-better-auth-ui-sdk-expo-docker
+#   spa-hono-orpc-mongodb-better-auth-ui-sdk-expo-docker-e2e
+#   spa-hono-orpc-mysql-better-auth-bun-docker
+#   spa-hono-orpc-mysql-better-auth-bun-docker-e2e
+#   spa-hono-orpc-mysql-better-auth-docker
+#   spa-hono-orpc-mysql-better-auth-docker-e2e
+#   spa-hono-orpc-mysql-better-auth-electron-bun-docker
+#   spa-hono-orpc-mysql-better-auth-electron-bun-docker-e2e
+#   spa-hono-orpc-mysql-better-auth-electron-docker
+#   spa-hono-orpc-mysql-better-auth-electron-docker-e2e
+#   spa-hono-orpc-mysql-better-auth-electron-expo-bun-docker
+#   spa-hono-orpc-mysql-better-auth-electron-expo-bun-docker-e2e
+#   spa-hono-orpc-mysql-better-auth-electron-expo-docker
+#   spa-hono-orpc-mysql-better-auth-electron-expo-docker-e2e
+#   spa-hono-orpc-mysql-better-auth-electron-expo-workers
+#   spa-hono-orpc-mysql-better-auth-electron-expo-workers-e2e
+#   spa-hono-orpc-mysql-better-auth-electron-workers
+#   spa-hono-orpc-mysql-better-auth-electron-workers-e2e
+#   spa-hono-orpc-mysql-better-auth-expo-bun-docker
+#   spa-hono-orpc-mysql-better-auth-expo-bun-docker-e2e
+#   spa-hono-orpc-mysql-better-auth-expo-docker
+#   spa-hono-orpc-mysql-better-auth-expo-docker-e2e
+#   spa-hono-orpc-mysql-better-auth-expo-workers
+#   spa-hono-orpc-mysql-better-auth-expo-workers-e2e
+#   spa-hono-orpc-mysql-better-auth-ui-sdk-bun-docker
+#   spa-hono-orpc-mysql-better-auth-ui-sdk-bun-docker-e2e
+#   spa-hono-orpc-mysql-better-auth-ui-sdk-docker
+#   spa-hono-orpc-mysql-better-auth-ui-sdk-docker-e2e
+#   spa-hono-orpc-mysql-better-auth-ui-sdk-electron-bun-docker
+#   spa-hono-orpc-mysql-better-auth-ui-sdk-electron-bun-docker-e2e
+#   spa-hono-orpc-mysql-better-auth-ui-sdk-electron-docker
+#   spa-hono-orpc-mysql-better-auth-ui-sdk-electron-docker-e2e
+#   spa-hono-orpc-mysql-better-auth-ui-sdk-electron-expo-bun-docker
+#   spa-hono-orpc-mysql-better-auth-ui-sdk-electron-expo-bun-docker-e2e
+#   spa-hono-orpc-mysql-better-auth-ui-sdk-electron-expo-docker
+#   spa-hono-orpc-mysql-better-auth-ui-sdk-electron-expo-docker-e2e
+#   spa-hono-orpc-mysql-better-auth-ui-sdk-electron-expo-workers
+#   spa-hono-orpc-mysql-better-auth-ui-sdk-electron-expo-workers-e2e
+#   spa-hono-orpc-mysql-better-auth-ui-sdk-electron-workers
+#   spa-hono-orpc-mysql-better-auth-ui-sdk-electron-workers-e2e
+#   spa-hono-orpc-mysql-better-auth-ui-sdk-expo-bun-docker
+#   spa-hono-orpc-mysql-better-auth-ui-sdk-expo-bun-docker-e2e
+#   spa-hono-orpc-mysql-better-auth-ui-sdk-expo-docker
+#   spa-hono-orpc-mysql-better-auth-ui-sdk-expo-docker-e2e
+#   spa-hono-orpc-mysql-better-auth-ui-sdk-expo-workers
+#   spa-hono-orpc-mysql-better-auth-ui-sdk-expo-workers-e2e
+#   spa-hono-orpc-mysql-better-auth-ui-sdk-workers
+#   spa-hono-orpc-mysql-better-auth-ui-sdk-workers-e2e
+#   spa-hono-orpc-mysql-better-auth-workers
+#   spa-hono-orpc-mysql-better-auth-workers-e2e
+#   spa-hono-orpc-mysql-prisma-better-auth-bun-docker
+#   spa-hono-orpc-mysql-prisma-better-auth-bun-docker-e2e
+#   spa-hono-orpc-mysql-prisma-better-auth-docker
+#   spa-hono-orpc-mysql-prisma-better-auth-docker-e2e
+#   spa-hono-orpc-mysql-prisma-better-auth-electron-bun-docker
+#   spa-hono-orpc-mysql-prisma-better-auth-electron-bun-docker-e2e
+#   spa-hono-orpc-mysql-prisma-better-auth-electron-docker
+#   spa-hono-orpc-mysql-prisma-better-auth-electron-docker-e2e
+#   spa-hono-orpc-mysql-prisma-better-auth-electron-expo-bun-docker
+#   spa-hono-orpc-mysql-prisma-better-auth-electron-expo-bun-docker-e2e
+#   spa-hono-orpc-mysql-prisma-better-auth-electron-expo-docker
+#   spa-hono-orpc-mysql-prisma-better-auth-electron-expo-docker-e2e
+#   spa-hono-orpc-mysql-prisma-better-auth-expo-bun-docker
+#   spa-hono-orpc-mysql-prisma-better-auth-expo-bun-docker-e2e
+#   spa-hono-orpc-mysql-prisma-better-auth-expo-docker
+#   spa-hono-orpc-mysql-prisma-better-auth-expo-docker-e2e
+#   spa-hono-orpc-mysql-prisma-better-auth-ui-sdk-bun-docker
+#   spa-hono-orpc-mysql-prisma-better-auth-ui-sdk-bun-docker-e2e
+#   spa-hono-orpc-mysql-prisma-better-auth-ui-sdk-docker
+#   spa-hono-orpc-mysql-prisma-better-auth-ui-sdk-docker-e2e
+#   spa-hono-orpc-mysql-prisma-better-auth-ui-sdk-electron-bun-docker
+#   spa-hono-orpc-mysql-prisma-better-auth-ui-sdk-electron-bun-docker-e2e
+#   spa-hono-orpc-mysql-prisma-better-auth-ui-sdk-electron-docker
+#   spa-hono-orpc-mysql-prisma-better-auth-ui-sdk-electron-docker-e2e
+#   spa-hono-orpc-mysql-prisma-better-auth-ui-sdk-electron-expo-bun-docker
+#   spa-hono-orpc-mysql-prisma-better-auth-ui-sdk-electron-expo-bun-docker-e2e
+#   spa-hono-orpc-mysql-prisma-better-auth-ui-sdk-electron-expo-docker
+#   spa-hono-orpc-mysql-prisma-better-auth-ui-sdk-electron-expo-docker-e2e
+#   spa-hono-orpc-mysql-prisma-better-auth-ui-sdk-expo-bun-docker
+#   spa-hono-orpc-mysql-prisma-better-auth-ui-sdk-expo-bun-docker-e2e
+#   spa-hono-orpc-mysql-prisma-better-auth-ui-sdk-expo-docker
+#   spa-hono-orpc-mysql-prisma-better-auth-ui-sdk-expo-docker-e2e
+#   spa-hono-orpc-postgres-better-auth-bun-docker
+#   spa-hono-orpc-postgres-better-auth-bun-docker-e2e
+#   spa-hono-orpc-postgres-better-auth-docker
+#   spa-hono-orpc-postgres-better-auth-docker-e2e
+#   spa-hono-orpc-postgres-better-auth-electron-bun-docker
+#   spa-hono-orpc-postgres-better-auth-electron-bun-docker-e2e
+#   spa-hono-orpc-postgres-better-auth-electron-docker
+#   spa-hono-orpc-postgres-better-auth-electron-docker-e2e
+#   spa-hono-orpc-postgres-better-auth-electron-expo-bun-docker
+#   spa-hono-orpc-postgres-better-auth-electron-expo-bun-docker-e2e
+#   spa-hono-orpc-postgres-better-auth-electron-expo-docker
+#   spa-hono-orpc-postgres-better-auth-electron-expo-docker-e2e
+#   spa-hono-orpc-postgres-better-auth-electron-expo-workers
+#   spa-hono-orpc-postgres-better-auth-electron-expo-workers-e2e
+#   spa-hono-orpc-postgres-better-auth-electron-workers
+#   spa-hono-orpc-postgres-better-auth-electron-workers-e2e
+#   spa-hono-orpc-postgres-better-auth-expo-bun-docker
+#   spa-hono-orpc-postgres-better-auth-expo-bun-docker-e2e
+#   spa-hono-orpc-postgres-better-auth-expo-docker
+#   spa-hono-orpc-postgres-better-auth-expo-docker-e2e
+#   spa-hono-orpc-postgres-better-auth-expo-workers
+#   spa-hono-orpc-postgres-better-auth-expo-workers-e2e
+#   spa-hono-orpc-postgres-better-auth-ui-sdk-bun-docker
+#   spa-hono-orpc-postgres-better-auth-ui-sdk-bun-docker-e2e
+#   spa-hono-orpc-postgres-better-auth-ui-sdk-docker
+#   spa-hono-orpc-postgres-better-auth-ui-sdk-docker-e2e
+#   spa-hono-orpc-postgres-better-auth-ui-sdk-electron-bun-docker
+#   spa-hono-orpc-postgres-better-auth-ui-sdk-electron-bun-docker-e2e
+#   spa-hono-orpc-postgres-better-auth-ui-sdk-electron-docker
+#   spa-hono-orpc-postgres-better-auth-ui-sdk-electron-docker-e2e
+#   spa-hono-orpc-postgres-better-auth-ui-sdk-electron-expo-bun-docker
+#   spa-hono-orpc-postgres-better-auth-ui-sdk-electron-expo-bun-docker-e2e
+#   spa-hono-orpc-postgres-better-auth-ui-sdk-electron-expo-docker
+#   spa-hono-orpc-postgres-better-auth-ui-sdk-electron-expo-docker-e2e
+#   spa-hono-orpc-postgres-better-auth-ui-sdk-electron-expo-workers
+#   spa-hono-orpc-postgres-better-auth-ui-sdk-electron-expo-workers-e2e
+#   spa-hono-orpc-postgres-better-auth-ui-sdk-electron-workers
+#   spa-hono-orpc-postgres-better-auth-ui-sdk-electron-workers-e2e
+#   spa-hono-orpc-postgres-better-auth-ui-sdk-expo-bun-docker
+#   spa-hono-orpc-postgres-better-auth-ui-sdk-expo-bun-docker-e2e
+#   spa-hono-orpc-postgres-better-auth-ui-sdk-expo-docker
+#   spa-hono-orpc-postgres-better-auth-ui-sdk-expo-docker-e2e
+#   spa-hono-orpc-postgres-better-auth-ui-sdk-expo-workers
+#   spa-hono-orpc-postgres-better-auth-ui-sdk-expo-workers-e2e
+#   spa-hono-orpc-postgres-better-auth-ui-sdk-workers
+#   spa-hono-orpc-postgres-better-auth-ui-sdk-workers-e2e
+#   spa-hono-orpc-postgres-better-auth-workers
+#   spa-hono-orpc-postgres-better-auth-workers-e2e
+#   spa-hono-orpc-postgres-prisma-better-auth-bun-docker
+#   spa-hono-orpc-postgres-prisma-better-auth-bun-docker-e2e
+#   spa-hono-orpc-postgres-prisma-better-auth-docker
+#   spa-hono-orpc-postgres-prisma-better-auth-docker-e2e
+#   spa-hono-orpc-postgres-prisma-better-auth-electron-bun-docker
+#   spa-hono-orpc-postgres-prisma-better-auth-electron-bun-docker-e2e
+#   spa-hono-orpc-postgres-prisma-better-auth-electron-docker
+#   spa-hono-orpc-postgres-prisma-better-auth-electron-docker-e2e
+#   spa-hono-orpc-postgres-prisma-better-auth-electron-expo-bun-docker
+#   spa-hono-orpc-postgres-prisma-better-auth-electron-expo-bun-docker-e2e
+#   spa-hono-orpc-postgres-prisma-better-auth-electron-expo-docker
+#   spa-hono-orpc-postgres-prisma-better-auth-electron-expo-docker-e2e
+#   spa-hono-orpc-postgres-prisma-better-auth-expo-bun-docker
+#   spa-hono-orpc-postgres-prisma-better-auth-expo-bun-docker-e2e
+#   spa-hono-orpc-postgres-prisma-better-auth-expo-docker
+#   spa-hono-orpc-postgres-prisma-better-auth-expo-docker-e2e
+#   spa-hono-orpc-postgres-prisma-better-auth-ui-sdk-bun-docker
+#   spa-hono-orpc-postgres-prisma-better-auth-ui-sdk-bun-docker-e2e
+#   spa-hono-orpc-postgres-prisma-better-auth-ui-sdk-docker
+#   spa-hono-orpc-postgres-prisma-better-auth-ui-sdk-docker-e2e
+#   spa-hono-orpc-postgres-prisma-better-auth-ui-sdk-electron-bun-docker
+#   spa-hono-orpc-postgres-prisma-better-auth-ui-sdk-electron-bun-docker-e2e
+#   spa-hono-orpc-postgres-prisma-better-auth-ui-sdk-electron-docker
+#   spa-hono-orpc-postgres-prisma-better-auth-ui-sdk-electron-docker-e2e
+#   spa-hono-orpc-postgres-prisma-better-auth-ui-sdk-electron-expo-bun-docker
+#   spa-hono-orpc-postgres-prisma-better-auth-ui-sdk-electron-expo-bun-docker-e2e
+#   spa-hono-orpc-postgres-prisma-better-auth-ui-sdk-electron-expo-docker
+#   spa-hono-orpc-postgres-prisma-better-auth-ui-sdk-electron-expo-docker-e2e
+#   spa-hono-orpc-postgres-prisma-better-auth-ui-sdk-expo-bun-docker
+#   spa-hono-orpc-postgres-prisma-better-auth-ui-sdk-expo-bun-docker-e2e
+#   spa-hono-orpc-postgres-prisma-better-auth-ui-sdk-expo-docker
+#   spa-hono-orpc-postgres-prisma-better-auth-ui-sdk-expo-docker-e2e
+#   spa-hono-orpc-sqlite-better-auth-bun-docker
+#   spa-hono-orpc-sqlite-better-auth-bun-docker-e2e
+#   spa-hono-orpc-sqlite-better-auth-docker
+#   spa-hono-orpc-sqlite-better-auth-docker-e2e
+#   spa-hono-orpc-sqlite-better-auth-electron-bun-docker
+#   spa-hono-orpc-sqlite-better-auth-electron-bun-docker-e2e
+#   spa-hono-orpc-sqlite-better-auth-electron-docker
+#   spa-hono-orpc-sqlite-better-auth-electron-docker-e2e
+#   spa-hono-orpc-sqlite-better-auth-electron-expo-bun-docker
+#   spa-hono-orpc-sqlite-better-auth-electron-expo-bun-docker-e2e
+#   spa-hono-orpc-sqlite-better-auth-electron-expo-docker
+#   spa-hono-orpc-sqlite-better-auth-electron-expo-docker-e2e
+#   spa-hono-orpc-sqlite-better-auth-expo-bun-docker
+#   spa-hono-orpc-sqlite-better-auth-expo-bun-docker-e2e
+#   spa-hono-orpc-sqlite-better-auth-expo-docker
+#   spa-hono-orpc-sqlite-better-auth-expo-docker-e2e
+#   spa-hono-orpc-sqlite-better-auth-ui-sdk-bun-docker
+#   spa-hono-orpc-sqlite-better-auth-ui-sdk-bun-docker-e2e
+#   spa-hono-orpc-sqlite-better-auth-ui-sdk-docker
+#   spa-hono-orpc-sqlite-better-auth-ui-sdk-docker-e2e
+#   spa-hono-orpc-sqlite-better-auth-ui-sdk-electron-bun-docker
+#   spa-hono-orpc-sqlite-better-auth-ui-sdk-electron-bun-docker-e2e
+#   spa-hono-orpc-sqlite-better-auth-ui-sdk-electron-docker
+#   spa-hono-orpc-sqlite-better-auth-ui-sdk-electron-docker-e2e
+#   spa-hono-orpc-sqlite-better-auth-ui-sdk-electron-expo-bun-docker
+#   spa-hono-orpc-sqlite-better-auth-ui-sdk-electron-expo-bun-docker-e2e
+#   spa-hono-orpc-sqlite-better-auth-ui-sdk-electron-expo-docker
+#   spa-hono-orpc-sqlite-better-auth-ui-sdk-electron-expo-docker-e2e
+#   spa-hono-orpc-sqlite-better-auth-ui-sdk-expo-bun-docker
+#   spa-hono-orpc-sqlite-better-auth-ui-sdk-expo-bun-docker-e2e
+#   spa-hono-orpc-sqlite-better-auth-ui-sdk-expo-docker
+#   spa-hono-orpc-sqlite-better-auth-ui-sdk-expo-docker-e2e
+#   spa-hono-postgres-better-auth-bun-docker
+#   spa-hono-postgres-better-auth-bun-docker-e2e
+#   spa-hono-postgres-better-auth-docker
+#   spa-hono-postgres-better-auth-docker-e2e
+#   spa-hono-postgres-better-auth-electron-bun-docker
+#   spa-hono-postgres-better-auth-electron-bun-docker-e2e
+#   spa-hono-postgres-better-auth-electron-docker
+#   spa-hono-postgres-better-auth-electron-docker-e2e
+#   spa-hono-postgres-better-auth-electron-expo-bun-docker
+#   spa-hono-postgres-better-auth-electron-expo-bun-docker-e2e
+#   spa-hono-postgres-better-auth-electron-expo-docker
+#   spa-hono-postgres-better-auth-electron-expo-docker-e2e
+#   spa-hono-postgres-better-auth-electron-expo-workers
+#   spa-hono-postgres-better-auth-electron-expo-workers-e2e
+#   spa-hono-postgres-better-auth-electron-workers
+#   spa-hono-postgres-better-auth-electron-workers-e2e
+#   spa-hono-postgres-better-auth-expo-bun-docker
+#   spa-hono-postgres-better-auth-expo-bun-docker-e2e
+#   spa-hono-postgres-better-auth-expo-docker
+#   spa-hono-postgres-better-auth-expo-docker-e2e
+#   spa-hono-postgres-better-auth-expo-workers
+#   spa-hono-postgres-better-auth-expo-workers-e2e
+#   spa-hono-postgres-better-auth-ui-sdk-bun-docker
+#   spa-hono-postgres-better-auth-ui-sdk-bun-docker-e2e
+#   spa-hono-postgres-better-auth-ui-sdk-docker
+#   spa-hono-postgres-better-auth-ui-sdk-docker-e2e
+#   spa-hono-postgres-better-auth-ui-sdk-electron-bun-docker
+#   spa-hono-postgres-better-auth-ui-sdk-electron-bun-docker-e2e
+#   spa-hono-postgres-better-auth-ui-sdk-electron-docker
+#   spa-hono-postgres-better-auth-ui-sdk-electron-docker-e2e
+#   spa-hono-postgres-better-auth-ui-sdk-electron-expo-bun-docker
+#   spa-hono-postgres-better-auth-ui-sdk-electron-expo-bun-docker-e2e
+#   spa-hono-postgres-better-auth-ui-sdk-electron-expo-docker
+#   spa-hono-postgres-better-auth-ui-sdk-electron-expo-docker-e2e
+#   spa-hono-postgres-better-auth-ui-sdk-electron-expo-workers
+#   spa-hono-postgres-better-auth-ui-sdk-electron-expo-workers-e2e
+#   spa-hono-postgres-better-auth-ui-sdk-electron-workers
+#   spa-hono-postgres-better-auth-ui-sdk-electron-workers-e2e
+#   spa-hono-postgres-better-auth-ui-sdk-expo-bun-docker
+#   spa-hono-postgres-better-auth-ui-sdk-expo-bun-docker-e2e
+#   spa-hono-postgres-better-auth-ui-sdk-expo-docker
+#   spa-hono-postgres-better-auth-ui-sdk-expo-docker-e2e
+#   spa-hono-postgres-better-auth-ui-sdk-expo-workers
+#   spa-hono-postgres-better-auth-ui-sdk-expo-workers-e2e
+#   spa-hono-postgres-better-auth-ui-sdk-workers
+#   spa-hono-postgres-better-auth-ui-sdk-workers-e2e
+#   spa-hono-postgres-better-auth-workers
+#   spa-hono-postgres-better-auth-workers-e2e
+#   spa-hono-postgres-prisma-better-auth-bun-docker
+#   spa-hono-postgres-prisma-better-auth-bun-docker-e2e
+#   spa-hono-postgres-prisma-better-auth-docker
+#   spa-hono-postgres-prisma-better-auth-docker-e2e
+#   spa-hono-postgres-prisma-better-auth-electron-bun-docker
+#   spa-hono-postgres-prisma-better-auth-electron-bun-docker-e2e
+#   spa-hono-postgres-prisma-better-auth-electron-docker
+#   spa-hono-postgres-prisma-better-auth-electron-docker-e2e
+#   spa-hono-postgres-prisma-better-auth-electron-expo-bun-docker
+#   spa-hono-postgres-prisma-better-auth-electron-expo-bun-docker-e2e
+#   spa-hono-postgres-prisma-better-auth-electron-expo-docker
+#   spa-hono-postgres-prisma-better-auth-electron-expo-docker-e2e
+#   spa-hono-postgres-prisma-better-auth-expo-bun-docker
+#   spa-hono-postgres-prisma-better-auth-expo-bun-docker-e2e
+#   spa-hono-postgres-prisma-better-auth-expo-docker
+#   spa-hono-postgres-prisma-better-auth-expo-docker-e2e
+#   spa-hono-postgres-prisma-better-auth-ui-sdk-bun-docker
+#   spa-hono-postgres-prisma-better-auth-ui-sdk-bun-docker-e2e
+#   spa-hono-postgres-prisma-better-auth-ui-sdk-docker
+#   spa-hono-postgres-prisma-better-auth-ui-sdk-docker-e2e
+#   spa-hono-postgres-prisma-better-auth-ui-sdk-electron-bun-docker
+#   spa-hono-postgres-prisma-better-auth-ui-sdk-electron-bun-docker-e2e
+#   spa-hono-postgres-prisma-better-auth-ui-sdk-electron-docker
+#   spa-hono-postgres-prisma-better-auth-ui-sdk-electron-docker-e2e
+#   spa-hono-postgres-prisma-better-auth-ui-sdk-electron-expo-bun-docker
+#   spa-hono-postgres-prisma-better-auth-ui-sdk-electron-expo-bun-docker-e2e
+#   spa-hono-postgres-prisma-better-auth-ui-sdk-electron-expo-docker
+#   spa-hono-postgres-prisma-better-auth-ui-sdk-electron-expo-docker-e2e
+#   spa-hono-postgres-prisma-better-auth-ui-sdk-expo-bun-docker
+#   spa-hono-postgres-prisma-better-auth-ui-sdk-expo-bun-docker-e2e
+#   spa-hono-postgres-prisma-better-auth-ui-sdk-expo-docker
+#   spa-hono-postgres-prisma-better-auth-ui-sdk-expo-docker-e2e
+#   spa-hono-sqlite-better-auth-bun-docker
+#   spa-hono-sqlite-better-auth-bun-docker-e2e
+#   spa-hono-sqlite-better-auth-docker
+#   spa-hono-sqlite-better-auth-docker-e2e
+#   spa-hono-sqlite-better-auth-electron-bun-docker
+#   spa-hono-sqlite-better-auth-electron-bun-docker-e2e
+#   spa-hono-sqlite-better-auth-electron-docker
+#   spa-hono-sqlite-better-auth-electron-docker-e2e
+#   spa-hono-sqlite-better-auth-electron-expo-bun-docker
+#   spa-hono-sqlite-better-auth-electron-expo-bun-docker-e2e
+#   spa-hono-sqlite-better-auth-electron-expo-docker
+#   spa-hono-sqlite-better-auth-electron-expo-docker-e2e
+#   spa-hono-sqlite-better-auth-expo-bun-docker
+#   spa-hono-sqlite-better-auth-expo-bun-docker-e2e
+#   spa-hono-sqlite-better-auth-expo-docker
+#   spa-hono-sqlite-better-auth-expo-docker-e2e
+#   spa-hono-sqlite-better-auth-ui-sdk-bun-docker
+#   spa-hono-sqlite-better-auth-ui-sdk-bun-docker-e2e
+#   spa-hono-sqlite-better-auth-ui-sdk-docker
+#   spa-hono-sqlite-better-auth-ui-sdk-docker-e2e
+#   spa-hono-sqlite-better-auth-ui-sdk-electron-bun-docker
+#   spa-hono-sqlite-better-auth-ui-sdk-electron-bun-docker-e2e
+#   spa-hono-sqlite-better-auth-ui-sdk-electron-docker
+#   spa-hono-sqlite-better-auth-ui-sdk-electron-docker-e2e
+#   spa-hono-sqlite-better-auth-ui-sdk-electron-expo-bun-docker
+#   spa-hono-sqlite-better-auth-ui-sdk-electron-expo-bun-docker-e2e
+#   spa-hono-sqlite-better-auth-ui-sdk-electron-expo-docker
+#   spa-hono-sqlite-better-auth-ui-sdk-electron-expo-docker-e2e
+#   spa-hono-sqlite-better-auth-ui-sdk-expo-bun-docker
+#   spa-hono-sqlite-better-auth-ui-sdk-expo-bun-docker-e2e
+#   spa-hono-sqlite-better-auth-ui-sdk-expo-docker
+#   spa-hono-sqlite-better-auth-ui-sdk-expo-docker-e2e
+import { queryOptions } from "@tanstack/react-query";
+
+import { getSession } from "#src/lib/auth.ts";
+
+export const sessionQuery = queryOptions({
+  queryKey: ["session"],
+  queryFn: getSession,
+  staleTime: 30_000,
+});
 
 # apps/web/src/login.tsx · 240 stacks
 #   solid-spa-effect-http-effect-rpc-postgres-better-auth-ui-sdk-docker
@@ -11063,7 +11800,7 @@ export const Route = createFileRoute("/api/auth/$")({
   server: { handlers: { GET: handleAuth, POST: handleAuth } },
 });
 
-# apps/web/src/routes/login.tsx · 736 stacks
+# apps/web/src/routes/login.tsx · 32 stacks
 #   spa-effect-http-effect-rpc-postgres-better-auth-docker
 #   spa-effect-http-effect-rpc-postgres-better-auth-docker-e2e
 #   spa-effect-http-effect-rpc-postgres-better-auth-electron-docker
@@ -11096,6 +11833,317 @@ export const Route = createFileRoute("/api/auth/$")({
 #   spa-effect-http-effect-rpc-sqlite-better-auth-ui-sdk-electron-expo-docker-e2e
 #   spa-effect-http-effect-rpc-sqlite-better-auth-ui-sdk-expo-docker
 #   spa-effect-http-effect-rpc-sqlite-better-auth-ui-sdk-expo-docker-e2e
+import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
+
+import { AuthForm } from "#src/components/auth-form.tsx";
+
+// Browsers normalize backslashes and strip tabs/newlines before resolving URLs.
+const sameOriginPath = /^\/(?!\/)[^\\\t\r\n]*$/u;
+
+const isSameOriginRedirect = (value: unknown): value is string =>
+  typeof value === "string" && sameOriginPath.test(value);
+
+interface LoginSearch {
+  redirect?: string;
+}
+
+const validateSearch = (search: { redirect?: unknown }): LoginSearch => ({
+  // TanStack merges validated search with the input, so rejected values must be overwritten.
+  redirect: isSameOriginRedirect(search.redirect) ? search.redirect : undefined,
+});
+
+const LoginPage = () => {
+  const router = useRouter();
+  const search = Route.useSearch();
+
+  const handleSuccess = async () => {
+    router.options.context.sessionCache.invalidate();
+    await router.invalidate();
+    await router.navigate({ href: search.redirect ?? "/todos" });
+  };
+
+  return <AuthForm onSuccess={handleSuccess} />;
+};
+
+export const Route = createFileRoute("/login")({
+  validateSearch,
+  beforeLoad: ({ context, search }) => {
+    if (context.session) {
+      throw redirect({ href: search.redirect ?? "/todos" });
+    }
+  },
+  component: LoginPage,
+});
+
+# apps/web/src/routes/login.tsx · 224 stacks
+#   spa-hono-mongodb-better-auth-bun-docker
+#   spa-hono-mongodb-better-auth-bun-docker-e2e
+#   spa-hono-mongodb-better-auth-docker
+#   spa-hono-mongodb-better-auth-docker-e2e
+#   spa-hono-mongodb-better-auth-electron-bun-docker
+#   spa-hono-mongodb-better-auth-electron-bun-docker-e2e
+#   spa-hono-mongodb-better-auth-electron-docker
+#   spa-hono-mongodb-better-auth-electron-docker-e2e
+#   spa-hono-mongodb-better-auth-electron-expo-bun-docker
+#   spa-hono-mongodb-better-auth-electron-expo-bun-docker-e2e
+#   spa-hono-mongodb-better-auth-electron-expo-docker
+#   spa-hono-mongodb-better-auth-electron-expo-docker-e2e
+#   spa-hono-mongodb-better-auth-expo-bun-docker
+#   spa-hono-mongodb-better-auth-expo-bun-docker-e2e
+#   spa-hono-mongodb-better-auth-expo-docker
+#   spa-hono-mongodb-better-auth-expo-docker-e2e
+#   spa-hono-mongodb-better-auth-ui-sdk-bun-docker
+#   spa-hono-mongodb-better-auth-ui-sdk-bun-docker-e2e
+#   spa-hono-mongodb-better-auth-ui-sdk-docker
+#   spa-hono-mongodb-better-auth-ui-sdk-docker-e2e
+#   spa-hono-mongodb-better-auth-ui-sdk-electron-bun-docker
+#   spa-hono-mongodb-better-auth-ui-sdk-electron-bun-docker-e2e
+#   spa-hono-mongodb-better-auth-ui-sdk-electron-docker
+#   spa-hono-mongodb-better-auth-ui-sdk-electron-docker-e2e
+#   spa-hono-mongodb-better-auth-ui-sdk-electron-expo-bun-docker
+#   spa-hono-mongodb-better-auth-ui-sdk-electron-expo-bun-docker-e2e
+#   spa-hono-mongodb-better-auth-ui-sdk-electron-expo-docker
+#   spa-hono-mongodb-better-auth-ui-sdk-electron-expo-docker-e2e
+#   spa-hono-mongodb-better-auth-ui-sdk-expo-bun-docker
+#   spa-hono-mongodb-better-auth-ui-sdk-expo-bun-docker-e2e
+#   spa-hono-mongodb-better-auth-ui-sdk-expo-docker
+#   spa-hono-mongodb-better-auth-ui-sdk-expo-docker-e2e
+#   spa-hono-mysql-better-auth-bun-docker
+#   spa-hono-mysql-better-auth-bun-docker-e2e
+#   spa-hono-mysql-better-auth-docker
+#   spa-hono-mysql-better-auth-docker-e2e
+#   spa-hono-mysql-better-auth-electron-bun-docker
+#   spa-hono-mysql-better-auth-electron-bun-docker-e2e
+#   spa-hono-mysql-better-auth-electron-docker
+#   spa-hono-mysql-better-auth-electron-docker-e2e
+#   spa-hono-mysql-better-auth-electron-expo-bun-docker
+#   spa-hono-mysql-better-auth-electron-expo-bun-docker-e2e
+#   spa-hono-mysql-better-auth-electron-expo-docker
+#   spa-hono-mysql-better-auth-electron-expo-docker-e2e
+#   spa-hono-mysql-better-auth-electron-expo-workers
+#   spa-hono-mysql-better-auth-electron-expo-workers-e2e
+#   spa-hono-mysql-better-auth-electron-workers
+#   spa-hono-mysql-better-auth-electron-workers-e2e
+#   spa-hono-mysql-better-auth-expo-bun-docker
+#   spa-hono-mysql-better-auth-expo-bun-docker-e2e
+#   spa-hono-mysql-better-auth-expo-docker
+#   spa-hono-mysql-better-auth-expo-docker-e2e
+#   spa-hono-mysql-better-auth-expo-workers
+#   spa-hono-mysql-better-auth-expo-workers-e2e
+#   spa-hono-mysql-better-auth-ui-sdk-bun-docker
+#   spa-hono-mysql-better-auth-ui-sdk-bun-docker-e2e
+#   spa-hono-mysql-better-auth-ui-sdk-docker
+#   spa-hono-mysql-better-auth-ui-sdk-docker-e2e
+#   spa-hono-mysql-better-auth-ui-sdk-electron-bun-docker
+#   spa-hono-mysql-better-auth-ui-sdk-electron-bun-docker-e2e
+#   spa-hono-mysql-better-auth-ui-sdk-electron-docker
+#   spa-hono-mysql-better-auth-ui-sdk-electron-docker-e2e
+#   spa-hono-mysql-better-auth-ui-sdk-electron-expo-bun-docker
+#   spa-hono-mysql-better-auth-ui-sdk-electron-expo-bun-docker-e2e
+#   spa-hono-mysql-better-auth-ui-sdk-electron-expo-docker
+#   spa-hono-mysql-better-auth-ui-sdk-electron-expo-docker-e2e
+#   spa-hono-mysql-better-auth-ui-sdk-electron-expo-workers
+#   spa-hono-mysql-better-auth-ui-sdk-electron-expo-workers-e2e
+#   spa-hono-mysql-better-auth-ui-sdk-electron-workers
+#   spa-hono-mysql-better-auth-ui-sdk-electron-workers-e2e
+#   spa-hono-mysql-better-auth-ui-sdk-expo-bun-docker
+#   spa-hono-mysql-better-auth-ui-sdk-expo-bun-docker-e2e
+#   spa-hono-mysql-better-auth-ui-sdk-expo-docker
+#   spa-hono-mysql-better-auth-ui-sdk-expo-docker-e2e
+#   spa-hono-mysql-better-auth-ui-sdk-expo-workers
+#   spa-hono-mysql-better-auth-ui-sdk-expo-workers-e2e
+#   spa-hono-mysql-better-auth-ui-sdk-workers
+#   spa-hono-mysql-better-auth-ui-sdk-workers-e2e
+#   spa-hono-mysql-better-auth-workers
+#   spa-hono-mysql-better-auth-workers-e2e
+#   spa-hono-mysql-prisma-better-auth-bun-docker
+#   spa-hono-mysql-prisma-better-auth-bun-docker-e2e
+#   spa-hono-mysql-prisma-better-auth-docker
+#   spa-hono-mysql-prisma-better-auth-docker-e2e
+#   spa-hono-mysql-prisma-better-auth-electron-bun-docker
+#   spa-hono-mysql-prisma-better-auth-electron-bun-docker-e2e
+#   spa-hono-mysql-prisma-better-auth-electron-docker
+#   spa-hono-mysql-prisma-better-auth-electron-docker-e2e
+#   spa-hono-mysql-prisma-better-auth-electron-expo-bun-docker
+#   spa-hono-mysql-prisma-better-auth-electron-expo-bun-docker-e2e
+#   spa-hono-mysql-prisma-better-auth-electron-expo-docker
+#   spa-hono-mysql-prisma-better-auth-electron-expo-docker-e2e
+#   spa-hono-mysql-prisma-better-auth-expo-bun-docker
+#   spa-hono-mysql-prisma-better-auth-expo-bun-docker-e2e
+#   spa-hono-mysql-prisma-better-auth-expo-docker
+#   spa-hono-mysql-prisma-better-auth-expo-docker-e2e
+#   spa-hono-mysql-prisma-better-auth-ui-sdk-bun-docker
+#   spa-hono-mysql-prisma-better-auth-ui-sdk-bun-docker-e2e
+#   spa-hono-mysql-prisma-better-auth-ui-sdk-docker
+#   spa-hono-mysql-prisma-better-auth-ui-sdk-docker-e2e
+#   spa-hono-mysql-prisma-better-auth-ui-sdk-electron-bun-docker
+#   spa-hono-mysql-prisma-better-auth-ui-sdk-electron-bun-docker-e2e
+#   spa-hono-mysql-prisma-better-auth-ui-sdk-electron-docker
+#   spa-hono-mysql-prisma-better-auth-ui-sdk-electron-docker-e2e
+#   spa-hono-mysql-prisma-better-auth-ui-sdk-electron-expo-bun-docker
+#   spa-hono-mysql-prisma-better-auth-ui-sdk-electron-expo-bun-docker-e2e
+#   spa-hono-mysql-prisma-better-auth-ui-sdk-electron-expo-docker
+#   spa-hono-mysql-prisma-better-auth-ui-sdk-electron-expo-docker-e2e
+#   spa-hono-mysql-prisma-better-auth-ui-sdk-expo-bun-docker
+#   spa-hono-mysql-prisma-better-auth-ui-sdk-expo-bun-docker-e2e
+#   spa-hono-mysql-prisma-better-auth-ui-sdk-expo-docker
+#   spa-hono-mysql-prisma-better-auth-ui-sdk-expo-docker-e2e
+#   spa-hono-postgres-better-auth-bun-docker
+#   spa-hono-postgres-better-auth-bun-docker-e2e
+#   spa-hono-postgres-better-auth-docker
+#   spa-hono-postgres-better-auth-docker-e2e
+#   spa-hono-postgres-better-auth-electron-bun-docker
+#   spa-hono-postgres-better-auth-electron-bun-docker-e2e
+#   spa-hono-postgres-better-auth-electron-docker
+#   spa-hono-postgres-better-auth-electron-docker-e2e
+#   spa-hono-postgres-better-auth-electron-expo-bun-docker
+#   spa-hono-postgres-better-auth-electron-expo-bun-docker-e2e
+#   spa-hono-postgres-better-auth-electron-expo-docker
+#   spa-hono-postgres-better-auth-electron-expo-docker-e2e
+#   spa-hono-postgres-better-auth-electron-expo-workers
+#   spa-hono-postgres-better-auth-electron-expo-workers-e2e
+#   spa-hono-postgres-better-auth-electron-workers
+#   spa-hono-postgres-better-auth-electron-workers-e2e
+#   spa-hono-postgres-better-auth-expo-bun-docker
+#   spa-hono-postgres-better-auth-expo-bun-docker-e2e
+#   spa-hono-postgres-better-auth-expo-docker
+#   spa-hono-postgres-better-auth-expo-docker-e2e
+#   spa-hono-postgres-better-auth-expo-workers
+#   spa-hono-postgres-better-auth-expo-workers-e2e
+#   spa-hono-postgres-better-auth-ui-sdk-bun-docker
+#   spa-hono-postgres-better-auth-ui-sdk-bun-docker-e2e
+#   spa-hono-postgres-better-auth-ui-sdk-docker
+#   spa-hono-postgres-better-auth-ui-sdk-docker-e2e
+#   spa-hono-postgres-better-auth-ui-sdk-electron-bun-docker
+#   spa-hono-postgres-better-auth-ui-sdk-electron-bun-docker-e2e
+#   spa-hono-postgres-better-auth-ui-sdk-electron-docker
+#   spa-hono-postgres-better-auth-ui-sdk-electron-docker-e2e
+#   spa-hono-postgres-better-auth-ui-sdk-electron-expo-bun-docker
+#   spa-hono-postgres-better-auth-ui-sdk-electron-expo-bun-docker-e2e
+#   spa-hono-postgres-better-auth-ui-sdk-electron-expo-docker
+#   spa-hono-postgres-better-auth-ui-sdk-electron-expo-docker-e2e
+#   spa-hono-postgres-better-auth-ui-sdk-electron-expo-workers
+#   spa-hono-postgres-better-auth-ui-sdk-electron-expo-workers-e2e
+#   spa-hono-postgres-better-auth-ui-sdk-electron-workers
+#   spa-hono-postgres-better-auth-ui-sdk-electron-workers-e2e
+#   spa-hono-postgres-better-auth-ui-sdk-expo-bun-docker
+#   spa-hono-postgres-better-auth-ui-sdk-expo-bun-docker-e2e
+#   spa-hono-postgres-better-auth-ui-sdk-expo-docker
+#   spa-hono-postgres-better-auth-ui-sdk-expo-docker-e2e
+#   spa-hono-postgres-better-auth-ui-sdk-expo-workers
+#   spa-hono-postgres-better-auth-ui-sdk-expo-workers-e2e
+#   spa-hono-postgres-better-auth-ui-sdk-workers
+#   spa-hono-postgres-better-auth-ui-sdk-workers-e2e
+#   spa-hono-postgres-better-auth-workers
+#   spa-hono-postgres-better-auth-workers-e2e
+#   spa-hono-postgres-prisma-better-auth-bun-docker
+#   spa-hono-postgres-prisma-better-auth-bun-docker-e2e
+#   spa-hono-postgres-prisma-better-auth-docker
+#   spa-hono-postgres-prisma-better-auth-docker-e2e
+#   spa-hono-postgres-prisma-better-auth-electron-bun-docker
+#   spa-hono-postgres-prisma-better-auth-electron-bun-docker-e2e
+#   spa-hono-postgres-prisma-better-auth-electron-docker
+#   spa-hono-postgres-prisma-better-auth-electron-docker-e2e
+#   spa-hono-postgres-prisma-better-auth-electron-expo-bun-docker
+#   spa-hono-postgres-prisma-better-auth-electron-expo-bun-docker-e2e
+#   spa-hono-postgres-prisma-better-auth-electron-expo-docker
+#   spa-hono-postgres-prisma-better-auth-electron-expo-docker-e2e
+#   spa-hono-postgres-prisma-better-auth-expo-bun-docker
+#   spa-hono-postgres-prisma-better-auth-expo-bun-docker-e2e
+#   spa-hono-postgres-prisma-better-auth-expo-docker
+#   spa-hono-postgres-prisma-better-auth-expo-docker-e2e
+#   spa-hono-postgres-prisma-better-auth-ui-sdk-bun-docker
+#   spa-hono-postgres-prisma-better-auth-ui-sdk-bun-docker-e2e
+#   spa-hono-postgres-prisma-better-auth-ui-sdk-docker
+#   spa-hono-postgres-prisma-better-auth-ui-sdk-docker-e2e
+#   spa-hono-postgres-prisma-better-auth-ui-sdk-electron-bun-docker
+#   spa-hono-postgres-prisma-better-auth-ui-sdk-electron-bun-docker-e2e
+#   spa-hono-postgres-prisma-better-auth-ui-sdk-electron-docker
+#   spa-hono-postgres-prisma-better-auth-ui-sdk-electron-docker-e2e
+#   spa-hono-postgres-prisma-better-auth-ui-sdk-electron-expo-bun-docker
+#   spa-hono-postgres-prisma-better-auth-ui-sdk-electron-expo-bun-docker-e2e
+#   spa-hono-postgres-prisma-better-auth-ui-sdk-electron-expo-docker
+#   spa-hono-postgres-prisma-better-auth-ui-sdk-electron-expo-docker-e2e
+#   spa-hono-postgres-prisma-better-auth-ui-sdk-expo-bun-docker
+#   spa-hono-postgres-prisma-better-auth-ui-sdk-expo-bun-docker-e2e
+#   spa-hono-postgres-prisma-better-auth-ui-sdk-expo-docker
+#   spa-hono-postgres-prisma-better-auth-ui-sdk-expo-docker-e2e
+#   spa-hono-sqlite-better-auth-bun-docker
+#   spa-hono-sqlite-better-auth-bun-docker-e2e
+#   spa-hono-sqlite-better-auth-docker
+#   spa-hono-sqlite-better-auth-docker-e2e
+#   spa-hono-sqlite-better-auth-electron-bun-docker
+#   spa-hono-sqlite-better-auth-electron-bun-docker-e2e
+#   spa-hono-sqlite-better-auth-electron-docker
+#   spa-hono-sqlite-better-auth-electron-docker-e2e
+#   spa-hono-sqlite-better-auth-electron-expo-bun-docker
+#   spa-hono-sqlite-better-auth-electron-expo-bun-docker-e2e
+#   spa-hono-sqlite-better-auth-electron-expo-docker
+#   spa-hono-sqlite-better-auth-electron-expo-docker-e2e
+#   spa-hono-sqlite-better-auth-expo-bun-docker
+#   spa-hono-sqlite-better-auth-expo-bun-docker-e2e
+#   spa-hono-sqlite-better-auth-expo-docker
+#   spa-hono-sqlite-better-auth-expo-docker-e2e
+#   spa-hono-sqlite-better-auth-ui-sdk-bun-docker
+#   spa-hono-sqlite-better-auth-ui-sdk-bun-docker-e2e
+#   spa-hono-sqlite-better-auth-ui-sdk-docker
+#   spa-hono-sqlite-better-auth-ui-sdk-docker-e2e
+#   spa-hono-sqlite-better-auth-ui-sdk-electron-bun-docker
+#   spa-hono-sqlite-better-auth-ui-sdk-electron-bun-docker-e2e
+#   spa-hono-sqlite-better-auth-ui-sdk-electron-docker
+#   spa-hono-sqlite-better-auth-ui-sdk-electron-docker-e2e
+#   spa-hono-sqlite-better-auth-ui-sdk-electron-expo-bun-docker
+#   spa-hono-sqlite-better-auth-ui-sdk-electron-expo-bun-docker-e2e
+#   spa-hono-sqlite-better-auth-ui-sdk-electron-expo-docker
+#   spa-hono-sqlite-better-auth-ui-sdk-electron-expo-docker-e2e
+#   spa-hono-sqlite-better-auth-ui-sdk-expo-bun-docker
+#   spa-hono-sqlite-better-auth-ui-sdk-expo-bun-docker-e2e
+#   spa-hono-sqlite-better-auth-ui-sdk-expo-docker
+#   spa-hono-sqlite-better-auth-ui-sdk-expo-docker-e2e
+import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
+
+import { AuthForm } from "#src/components/auth-form.tsx";
+import { sessionQuery } from "#src/lib/session-query.ts";
+
+// Browsers normalize backslashes and strip tabs/newlines before resolving URLs.
+const sameOriginPath = /^\/(?!\/)[^\\\t\r\n]*$/u;
+
+const isSameOriginRedirect = (value: unknown): value is string =>
+  typeof value === "string" && sameOriginPath.test(value);
+
+interface LoginSearch {
+  redirect?: string;
+}
+
+const validateSearch = (search: { redirect?: unknown }): LoginSearch => ({
+  // TanStack merges validated search with the input, so rejected values must be overwritten.
+  redirect: isSameOriginRedirect(search.redirect) ? search.redirect : undefined,
+});
+
+const LoginPage = () => {
+  const router = useRouter();
+  const search = Route.useSearch();
+
+  const handleSuccess = async () => {
+    router.options.context.queryClient.removeQueries(sessionQuery);
+    await router.invalidate();
+    await router.navigate({ href: search.redirect ?? "/" });
+  };
+
+  return <AuthForm onSuccess={handleSuccess} />;
+};
+
+export const Route = createFileRoute("/login")({
+  validateSearch,
+  beforeLoad: ({ context, search }) => {
+    if (context.session) {
+      throw redirect({ href: search.redirect ?? "/" });
+    }
+  },
+  component: LoginPage,
+});
+
+# apps/web/src/routes/login.tsx · 448 stacks
 #   spa-hono-openapi-mongodb-better-auth-bun-docker
 #   spa-hono-openapi-mongodb-better-auth-bun-docker-e2e
 #   spa-hono-openapi-mongodb-better-auth-docker
@@ -11544,6 +12592,252 @@ export const Route = createFileRoute("/api/auth/$")({
 #   spa-hono-orpc-sqlite-better-auth-ui-sdk-expo-bun-docker-e2e
 #   spa-hono-orpc-sqlite-better-auth-ui-sdk-expo-docker
 #   spa-hono-orpc-sqlite-better-auth-ui-sdk-expo-docker-e2e
+import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
+
+import { AuthForm } from "#src/components/auth-form.tsx";
+import { sessionQuery } from "#src/lib/session-query.ts";
+
+// Browsers normalize backslashes and strip tabs/newlines before resolving URLs.
+const sameOriginPath = /^\/(?!\/)[^\\\t\r\n]*$/u;
+
+const isSameOriginRedirect = (value: unknown): value is string =>
+  typeof value === "string" && sameOriginPath.test(value);
+
+interface LoginSearch {
+  redirect?: string;
+}
+
+const validateSearch = (search: { redirect?: unknown }): LoginSearch => ({
+  // TanStack merges validated search with the input, so rejected values must be overwritten.
+  redirect: isSameOriginRedirect(search.redirect) ? search.redirect : undefined,
+});
+
+const LoginPage = () => {
+  const router = useRouter();
+  const search = Route.useSearch();
+
+  const handleSuccess = async () => {
+    router.options.context.queryClient.removeQueries(sessionQuery);
+    await router.invalidate();
+    await router.navigate({ href: search.redirect ?? "/todos" });
+  };
+
+  return <AuthForm onSuccess={handleSuccess} />;
+};
+
+export const Route = createFileRoute("/login")({
+  validateSearch,
+  beforeLoad: ({ context, search }) => {
+    if (context.session) {
+      throw redirect({ href: search.redirect ?? "/todos" });
+    }
+  },
+  component: LoginPage,
+});
+
+# apps/web/src/routes/login.tsx · 160 stacks
+#   tanstack-start-hono-mongodb-better-auth-bun-docker
+#   tanstack-start-hono-mongodb-better-auth-bun-docker-e2e
+#   tanstack-start-hono-mongodb-better-auth-docker
+#   tanstack-start-hono-mongodb-better-auth-docker-e2e
+#   tanstack-start-hono-mongodb-better-auth-expo-bun-docker
+#   tanstack-start-hono-mongodb-better-auth-expo-bun-docker-e2e
+#   tanstack-start-hono-mongodb-better-auth-expo-docker
+#   tanstack-start-hono-mongodb-better-auth-expo-docker-e2e
+#   tanstack-start-hono-mongodb-better-auth-ui-sdk-bun-docker
+#   tanstack-start-hono-mongodb-better-auth-ui-sdk-bun-docker-e2e
+#   tanstack-start-hono-mongodb-better-auth-ui-sdk-docker
+#   tanstack-start-hono-mongodb-better-auth-ui-sdk-docker-e2e
+#   tanstack-start-hono-mongodb-better-auth-ui-sdk-expo-bun-docker
+#   tanstack-start-hono-mongodb-better-auth-ui-sdk-expo-bun-docker-e2e
+#   tanstack-start-hono-mongodb-better-auth-ui-sdk-expo-docker
+#   tanstack-start-hono-mongodb-better-auth-ui-sdk-expo-docker-e2e
+#   tanstack-start-hono-mysql-better-auth-bun-docker
+#   tanstack-start-hono-mysql-better-auth-bun-docker-e2e
+#   tanstack-start-hono-mysql-better-auth-docker
+#   tanstack-start-hono-mysql-better-auth-docker-e2e
+#   tanstack-start-hono-mysql-better-auth-expo-bun-docker
+#   tanstack-start-hono-mysql-better-auth-expo-bun-docker-e2e
+#   tanstack-start-hono-mysql-better-auth-expo-docker
+#   tanstack-start-hono-mysql-better-auth-expo-docker-e2e
+#   tanstack-start-hono-mysql-better-auth-ui-sdk-bun-docker
+#   tanstack-start-hono-mysql-better-auth-ui-sdk-bun-docker-e2e
+#   tanstack-start-hono-mysql-better-auth-ui-sdk-docker
+#   tanstack-start-hono-mysql-better-auth-ui-sdk-docker-e2e
+#   tanstack-start-hono-mysql-better-auth-ui-sdk-expo-bun-docker
+#   tanstack-start-hono-mysql-better-auth-ui-sdk-expo-bun-docker-e2e
+#   tanstack-start-hono-mysql-better-auth-ui-sdk-expo-docker
+#   tanstack-start-hono-mysql-better-auth-ui-sdk-expo-docker-e2e
+#   tanstack-start-hono-mysql-prisma-better-auth-bun-docker
+#   tanstack-start-hono-mysql-prisma-better-auth-bun-docker-e2e
+#   tanstack-start-hono-mysql-prisma-better-auth-docker
+#   tanstack-start-hono-mysql-prisma-better-auth-docker-e2e
+#   tanstack-start-hono-mysql-prisma-better-auth-expo-bun-docker
+#   tanstack-start-hono-mysql-prisma-better-auth-expo-bun-docker-e2e
+#   tanstack-start-hono-mysql-prisma-better-auth-expo-docker
+#   tanstack-start-hono-mysql-prisma-better-auth-expo-docker-e2e
+#   tanstack-start-hono-mysql-prisma-better-auth-ui-sdk-bun-docker
+#   tanstack-start-hono-mysql-prisma-better-auth-ui-sdk-bun-docker-e2e
+#   tanstack-start-hono-mysql-prisma-better-auth-ui-sdk-docker
+#   tanstack-start-hono-mysql-prisma-better-auth-ui-sdk-docker-e2e
+#   tanstack-start-hono-mysql-prisma-better-auth-ui-sdk-expo-bun-docker
+#   tanstack-start-hono-mysql-prisma-better-auth-ui-sdk-expo-bun-docker-e2e
+#   tanstack-start-hono-mysql-prisma-better-auth-ui-sdk-expo-docker
+#   tanstack-start-hono-mysql-prisma-better-auth-ui-sdk-expo-docker-e2e
+#   tanstack-start-hono-postgres-better-auth-bun-docker
+#   tanstack-start-hono-postgres-better-auth-bun-docker-e2e
+#   tanstack-start-hono-postgres-better-auth-docker
+#   tanstack-start-hono-postgres-better-auth-docker-e2e
+#   tanstack-start-hono-postgres-better-auth-expo-bun-docker
+#   tanstack-start-hono-postgres-better-auth-expo-bun-docker-e2e
+#   tanstack-start-hono-postgres-better-auth-expo-docker
+#   tanstack-start-hono-postgres-better-auth-expo-docker-e2e
+#   tanstack-start-hono-postgres-better-auth-ui-sdk-bun-docker
+#   tanstack-start-hono-postgres-better-auth-ui-sdk-bun-docker-e2e
+#   tanstack-start-hono-postgres-better-auth-ui-sdk-docker
+#   tanstack-start-hono-postgres-better-auth-ui-sdk-docker-e2e
+#   tanstack-start-hono-postgres-better-auth-ui-sdk-expo-bun-docker
+#   tanstack-start-hono-postgres-better-auth-ui-sdk-expo-bun-docker-e2e
+#   tanstack-start-hono-postgres-better-auth-ui-sdk-expo-docker
+#   tanstack-start-hono-postgres-better-auth-ui-sdk-expo-docker-e2e
+#   tanstack-start-hono-postgres-prisma-better-auth-bun-docker
+#   tanstack-start-hono-postgres-prisma-better-auth-bun-docker-e2e
+#   tanstack-start-hono-postgres-prisma-better-auth-docker
+#   tanstack-start-hono-postgres-prisma-better-auth-docker-e2e
+#   tanstack-start-hono-postgres-prisma-better-auth-expo-bun-docker
+#   tanstack-start-hono-postgres-prisma-better-auth-expo-bun-docker-e2e
+#   tanstack-start-hono-postgres-prisma-better-auth-expo-docker
+#   tanstack-start-hono-postgres-prisma-better-auth-expo-docker-e2e
+#   tanstack-start-hono-postgres-prisma-better-auth-ui-sdk-bun-docker
+#   tanstack-start-hono-postgres-prisma-better-auth-ui-sdk-bun-docker-e2e
+#   tanstack-start-hono-postgres-prisma-better-auth-ui-sdk-docker
+#   tanstack-start-hono-postgres-prisma-better-auth-ui-sdk-docker-e2e
+#   tanstack-start-hono-postgres-prisma-better-auth-ui-sdk-expo-bun-docker
+#   tanstack-start-hono-postgres-prisma-better-auth-ui-sdk-expo-bun-docker-e2e
+#   tanstack-start-hono-postgres-prisma-better-auth-ui-sdk-expo-docker
+#   tanstack-start-hono-postgres-prisma-better-auth-ui-sdk-expo-docker-e2e
+#   tanstack-start-hono-sqlite-better-auth-bun-docker
+#   tanstack-start-hono-sqlite-better-auth-bun-docker-e2e
+#   tanstack-start-hono-sqlite-better-auth-docker
+#   tanstack-start-hono-sqlite-better-auth-docker-e2e
+#   tanstack-start-hono-sqlite-better-auth-expo-bun-docker
+#   tanstack-start-hono-sqlite-better-auth-expo-bun-docker-e2e
+#   tanstack-start-hono-sqlite-better-auth-expo-docker
+#   tanstack-start-hono-sqlite-better-auth-expo-docker-e2e
+#   tanstack-start-hono-sqlite-better-auth-ui-sdk-bun-docker
+#   tanstack-start-hono-sqlite-better-auth-ui-sdk-bun-docker-e2e
+#   tanstack-start-hono-sqlite-better-auth-ui-sdk-docker
+#   tanstack-start-hono-sqlite-better-auth-ui-sdk-docker-e2e
+#   tanstack-start-hono-sqlite-better-auth-ui-sdk-expo-bun-docker
+#   tanstack-start-hono-sqlite-better-auth-ui-sdk-expo-bun-docker-e2e
+#   tanstack-start-hono-sqlite-better-auth-ui-sdk-expo-docker
+#   tanstack-start-hono-sqlite-better-auth-ui-sdk-expo-docker-e2e
+#   tanstack-start-self-mongodb-better-auth-docker
+#   tanstack-start-self-mongodb-better-auth-docker-e2e
+#   tanstack-start-self-mongodb-better-auth-expo-docker
+#   tanstack-start-self-mongodb-better-auth-expo-docker-e2e
+#   tanstack-start-self-mongodb-better-auth-ui-sdk-docker
+#   tanstack-start-self-mongodb-better-auth-ui-sdk-docker-e2e
+#   tanstack-start-self-mongodb-better-auth-ui-sdk-expo-docker
+#   tanstack-start-self-mongodb-better-auth-ui-sdk-expo-docker-e2e
+#   tanstack-start-self-mysql-better-auth-docker
+#   tanstack-start-self-mysql-better-auth-docker-e2e
+#   tanstack-start-self-mysql-better-auth-expo-docker
+#   tanstack-start-self-mysql-better-auth-expo-docker-e2e
+#   tanstack-start-self-mysql-better-auth-expo-workers
+#   tanstack-start-self-mysql-better-auth-expo-workers-e2e
+#   tanstack-start-self-mysql-better-auth-ui-sdk-docker
+#   tanstack-start-self-mysql-better-auth-ui-sdk-docker-e2e
+#   tanstack-start-self-mysql-better-auth-ui-sdk-expo-docker
+#   tanstack-start-self-mysql-better-auth-ui-sdk-expo-docker-e2e
+#   tanstack-start-self-mysql-better-auth-ui-sdk-expo-workers
+#   tanstack-start-self-mysql-better-auth-ui-sdk-expo-workers-e2e
+#   tanstack-start-self-mysql-better-auth-ui-sdk-workers
+#   tanstack-start-self-mysql-better-auth-ui-sdk-workers-e2e
+#   tanstack-start-self-mysql-better-auth-workers
+#   tanstack-start-self-mysql-better-auth-workers-e2e
+#   tanstack-start-self-mysql-prisma-better-auth-docker
+#   tanstack-start-self-mysql-prisma-better-auth-docker-e2e
+#   tanstack-start-self-mysql-prisma-better-auth-expo-docker
+#   tanstack-start-self-mysql-prisma-better-auth-expo-docker-e2e
+#   tanstack-start-self-mysql-prisma-better-auth-ui-sdk-docker
+#   tanstack-start-self-mysql-prisma-better-auth-ui-sdk-docker-e2e
+#   tanstack-start-self-mysql-prisma-better-auth-ui-sdk-expo-docker
+#   tanstack-start-self-mysql-prisma-better-auth-ui-sdk-expo-docker-e2e
+#   tanstack-start-self-postgres-better-auth-docker
+#   tanstack-start-self-postgres-better-auth-docker-e2e
+#   tanstack-start-self-postgres-better-auth-expo-docker
+#   tanstack-start-self-postgres-better-auth-expo-docker-e2e
+#   tanstack-start-self-postgres-better-auth-expo-workers
+#   tanstack-start-self-postgres-better-auth-expo-workers-e2e
+#   tanstack-start-self-postgres-better-auth-ui-sdk-docker
+#   tanstack-start-self-postgres-better-auth-ui-sdk-docker-e2e
+#   tanstack-start-self-postgres-better-auth-ui-sdk-expo-docker
+#   tanstack-start-self-postgres-better-auth-ui-sdk-expo-docker-e2e
+#   tanstack-start-self-postgres-better-auth-ui-sdk-expo-workers
+#   tanstack-start-self-postgres-better-auth-ui-sdk-expo-workers-e2e
+#   tanstack-start-self-postgres-better-auth-ui-sdk-workers
+#   tanstack-start-self-postgres-better-auth-ui-sdk-workers-e2e
+#   tanstack-start-self-postgres-better-auth-workers
+#   tanstack-start-self-postgres-better-auth-workers-e2e
+#   tanstack-start-self-postgres-prisma-better-auth-docker
+#   tanstack-start-self-postgres-prisma-better-auth-docker-e2e
+#   tanstack-start-self-postgres-prisma-better-auth-expo-docker
+#   tanstack-start-self-postgres-prisma-better-auth-expo-docker-e2e
+#   tanstack-start-self-postgres-prisma-better-auth-ui-sdk-docker
+#   tanstack-start-self-postgres-prisma-better-auth-ui-sdk-docker-e2e
+#   tanstack-start-self-postgres-prisma-better-auth-ui-sdk-expo-docker
+#   tanstack-start-self-postgres-prisma-better-auth-ui-sdk-expo-docker-e2e
+#   tanstack-start-self-sqlite-better-auth-docker
+#   tanstack-start-self-sqlite-better-auth-docker-e2e
+#   tanstack-start-self-sqlite-better-auth-expo-docker
+#   tanstack-start-self-sqlite-better-auth-expo-docker-e2e
+#   tanstack-start-self-sqlite-better-auth-ui-sdk-docker
+#   tanstack-start-self-sqlite-better-auth-ui-sdk-docker-e2e
+#   tanstack-start-self-sqlite-better-auth-ui-sdk-expo-docker
+#   tanstack-start-self-sqlite-better-auth-ui-sdk-expo-docker-e2e
+import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
+
+import { AuthForm } from "#src/components/auth-form.tsx";
+
+// Browsers normalize backslashes and strip tabs/newlines before resolving URLs.
+const sameOriginPath = /^\/(?!\/)[^\\\t\r\n]*$/u;
+
+const isSameOriginRedirect = (value: unknown): value is string =>
+  typeof value === "string" && sameOriginPath.test(value);
+
+interface LoginSearch {
+  redirect?: string;
+}
+
+const validateSearch = (search: { redirect?: unknown }): LoginSearch => ({
+  // TanStack merges validated search with the input, so rejected values must be overwritten.
+  redirect: isSameOriginRedirect(search.redirect) ? search.redirect : undefined,
+});
+
+const LoginPage = () => {
+  const router = useRouter();
+  const search = Route.useSearch();
+
+  const handleSuccess = async () => {
+    await router.invalidate();
+    await router.navigate({ href: search.redirect ?? "/" });
+  };
+
+  return <AuthForm onSuccess={handleSuccess} />;
+};
+
+export const Route = createFileRoute("/login")({
+  validateSearch,
+  beforeLoad: ({ context, search }) => {
+    if (context.session) {
+      throw redirect({ href: search.redirect ?? "/" });
+    }
+  },
+  component: LoginPage,
+});
+
+# apps/web/src/routes/login.tsx · 256 stacks
 #   tanstack-start-hono-openapi-mongodb-better-auth-bun-docker
 #   tanstack-start-hono-openapi-mongodb-better-auth-bun-docker-e2e
 #   tanstack-start-hono-openapi-mongodb-better-auth-docker
@@ -11836,432 +13130,6 @@ export const Route = createFileRoute("/login")({
   beforeLoad: ({ context, search }) => {
     if (context.session) {
       throw redirect({ href: search.redirect ?? "/todos" });
-    }
-  },
-  component: LoginPage,
-});
-
-# apps/web/src/routes/login.tsx · 384 stacks
-#   spa-hono-mongodb-better-auth-bun-docker
-#   spa-hono-mongodb-better-auth-bun-docker-e2e
-#   spa-hono-mongodb-better-auth-docker
-#   spa-hono-mongodb-better-auth-docker-e2e
-#   spa-hono-mongodb-better-auth-electron-bun-docker
-#   spa-hono-mongodb-better-auth-electron-bun-docker-e2e
-#   spa-hono-mongodb-better-auth-electron-docker
-#   spa-hono-mongodb-better-auth-electron-docker-e2e
-#   spa-hono-mongodb-better-auth-electron-expo-bun-docker
-#   spa-hono-mongodb-better-auth-electron-expo-bun-docker-e2e
-#   spa-hono-mongodb-better-auth-electron-expo-docker
-#   spa-hono-mongodb-better-auth-electron-expo-docker-e2e
-#   spa-hono-mongodb-better-auth-expo-bun-docker
-#   spa-hono-mongodb-better-auth-expo-bun-docker-e2e
-#   spa-hono-mongodb-better-auth-expo-docker
-#   spa-hono-mongodb-better-auth-expo-docker-e2e
-#   spa-hono-mongodb-better-auth-ui-sdk-bun-docker
-#   spa-hono-mongodb-better-auth-ui-sdk-bun-docker-e2e
-#   spa-hono-mongodb-better-auth-ui-sdk-docker
-#   spa-hono-mongodb-better-auth-ui-sdk-docker-e2e
-#   spa-hono-mongodb-better-auth-ui-sdk-electron-bun-docker
-#   spa-hono-mongodb-better-auth-ui-sdk-electron-bun-docker-e2e
-#   spa-hono-mongodb-better-auth-ui-sdk-electron-docker
-#   spa-hono-mongodb-better-auth-ui-sdk-electron-docker-e2e
-#   spa-hono-mongodb-better-auth-ui-sdk-electron-expo-bun-docker
-#   spa-hono-mongodb-better-auth-ui-sdk-electron-expo-bun-docker-e2e
-#   spa-hono-mongodb-better-auth-ui-sdk-electron-expo-docker
-#   spa-hono-mongodb-better-auth-ui-sdk-electron-expo-docker-e2e
-#   spa-hono-mongodb-better-auth-ui-sdk-expo-bun-docker
-#   spa-hono-mongodb-better-auth-ui-sdk-expo-bun-docker-e2e
-#   spa-hono-mongodb-better-auth-ui-sdk-expo-docker
-#   spa-hono-mongodb-better-auth-ui-sdk-expo-docker-e2e
-#   spa-hono-mysql-better-auth-bun-docker
-#   spa-hono-mysql-better-auth-bun-docker-e2e
-#   spa-hono-mysql-better-auth-docker
-#   spa-hono-mysql-better-auth-docker-e2e
-#   spa-hono-mysql-better-auth-electron-bun-docker
-#   spa-hono-mysql-better-auth-electron-bun-docker-e2e
-#   spa-hono-mysql-better-auth-electron-docker
-#   spa-hono-mysql-better-auth-electron-docker-e2e
-#   spa-hono-mysql-better-auth-electron-expo-bun-docker
-#   spa-hono-mysql-better-auth-electron-expo-bun-docker-e2e
-#   spa-hono-mysql-better-auth-electron-expo-docker
-#   spa-hono-mysql-better-auth-electron-expo-docker-e2e
-#   spa-hono-mysql-better-auth-electron-expo-workers
-#   spa-hono-mysql-better-auth-electron-expo-workers-e2e
-#   spa-hono-mysql-better-auth-electron-workers
-#   spa-hono-mysql-better-auth-electron-workers-e2e
-#   spa-hono-mysql-better-auth-expo-bun-docker
-#   spa-hono-mysql-better-auth-expo-bun-docker-e2e
-#   spa-hono-mysql-better-auth-expo-docker
-#   spa-hono-mysql-better-auth-expo-docker-e2e
-#   spa-hono-mysql-better-auth-expo-workers
-#   spa-hono-mysql-better-auth-expo-workers-e2e
-#   spa-hono-mysql-better-auth-ui-sdk-bun-docker
-#   spa-hono-mysql-better-auth-ui-sdk-bun-docker-e2e
-#   spa-hono-mysql-better-auth-ui-sdk-docker
-#   spa-hono-mysql-better-auth-ui-sdk-docker-e2e
-#   spa-hono-mysql-better-auth-ui-sdk-electron-bun-docker
-#   spa-hono-mysql-better-auth-ui-sdk-electron-bun-docker-e2e
-#   spa-hono-mysql-better-auth-ui-sdk-electron-docker
-#   spa-hono-mysql-better-auth-ui-sdk-electron-docker-e2e
-#   spa-hono-mysql-better-auth-ui-sdk-electron-expo-bun-docker
-#   spa-hono-mysql-better-auth-ui-sdk-electron-expo-bun-docker-e2e
-#   spa-hono-mysql-better-auth-ui-sdk-electron-expo-docker
-#   spa-hono-mysql-better-auth-ui-sdk-electron-expo-docker-e2e
-#   spa-hono-mysql-better-auth-ui-sdk-electron-expo-workers
-#   spa-hono-mysql-better-auth-ui-sdk-electron-expo-workers-e2e
-#   spa-hono-mysql-better-auth-ui-sdk-electron-workers
-#   spa-hono-mysql-better-auth-ui-sdk-electron-workers-e2e
-#   spa-hono-mysql-better-auth-ui-sdk-expo-bun-docker
-#   spa-hono-mysql-better-auth-ui-sdk-expo-bun-docker-e2e
-#   spa-hono-mysql-better-auth-ui-sdk-expo-docker
-#   spa-hono-mysql-better-auth-ui-sdk-expo-docker-e2e
-#   spa-hono-mysql-better-auth-ui-sdk-expo-workers
-#   spa-hono-mysql-better-auth-ui-sdk-expo-workers-e2e
-#   spa-hono-mysql-better-auth-ui-sdk-workers
-#   spa-hono-mysql-better-auth-ui-sdk-workers-e2e
-#   spa-hono-mysql-better-auth-workers
-#   spa-hono-mysql-better-auth-workers-e2e
-#   spa-hono-mysql-prisma-better-auth-bun-docker
-#   spa-hono-mysql-prisma-better-auth-bun-docker-e2e
-#   spa-hono-mysql-prisma-better-auth-docker
-#   spa-hono-mysql-prisma-better-auth-docker-e2e
-#   spa-hono-mysql-prisma-better-auth-electron-bun-docker
-#   spa-hono-mysql-prisma-better-auth-electron-bun-docker-e2e
-#   spa-hono-mysql-prisma-better-auth-electron-docker
-#   spa-hono-mysql-prisma-better-auth-electron-docker-e2e
-#   spa-hono-mysql-prisma-better-auth-electron-expo-bun-docker
-#   spa-hono-mysql-prisma-better-auth-electron-expo-bun-docker-e2e
-#   spa-hono-mysql-prisma-better-auth-electron-expo-docker
-#   spa-hono-mysql-prisma-better-auth-electron-expo-docker-e2e
-#   spa-hono-mysql-prisma-better-auth-expo-bun-docker
-#   spa-hono-mysql-prisma-better-auth-expo-bun-docker-e2e
-#   spa-hono-mysql-prisma-better-auth-expo-docker
-#   spa-hono-mysql-prisma-better-auth-expo-docker-e2e
-#   spa-hono-mysql-prisma-better-auth-ui-sdk-bun-docker
-#   spa-hono-mysql-prisma-better-auth-ui-sdk-bun-docker-e2e
-#   spa-hono-mysql-prisma-better-auth-ui-sdk-docker
-#   spa-hono-mysql-prisma-better-auth-ui-sdk-docker-e2e
-#   spa-hono-mysql-prisma-better-auth-ui-sdk-electron-bun-docker
-#   spa-hono-mysql-prisma-better-auth-ui-sdk-electron-bun-docker-e2e
-#   spa-hono-mysql-prisma-better-auth-ui-sdk-electron-docker
-#   spa-hono-mysql-prisma-better-auth-ui-sdk-electron-docker-e2e
-#   spa-hono-mysql-prisma-better-auth-ui-sdk-electron-expo-bun-docker
-#   spa-hono-mysql-prisma-better-auth-ui-sdk-electron-expo-bun-docker-e2e
-#   spa-hono-mysql-prisma-better-auth-ui-sdk-electron-expo-docker
-#   spa-hono-mysql-prisma-better-auth-ui-sdk-electron-expo-docker-e2e
-#   spa-hono-mysql-prisma-better-auth-ui-sdk-expo-bun-docker
-#   spa-hono-mysql-prisma-better-auth-ui-sdk-expo-bun-docker-e2e
-#   spa-hono-mysql-prisma-better-auth-ui-sdk-expo-docker
-#   spa-hono-mysql-prisma-better-auth-ui-sdk-expo-docker-e2e
-#   spa-hono-postgres-better-auth-bun-docker
-#   spa-hono-postgres-better-auth-bun-docker-e2e
-#   spa-hono-postgres-better-auth-docker
-#   spa-hono-postgres-better-auth-docker-e2e
-#   spa-hono-postgres-better-auth-electron-bun-docker
-#   spa-hono-postgres-better-auth-electron-bun-docker-e2e
-#   spa-hono-postgres-better-auth-electron-docker
-#   spa-hono-postgres-better-auth-electron-docker-e2e
-#   spa-hono-postgres-better-auth-electron-expo-bun-docker
-#   spa-hono-postgres-better-auth-electron-expo-bun-docker-e2e
-#   spa-hono-postgres-better-auth-electron-expo-docker
-#   spa-hono-postgres-better-auth-electron-expo-docker-e2e
-#   spa-hono-postgres-better-auth-electron-expo-workers
-#   spa-hono-postgres-better-auth-electron-expo-workers-e2e
-#   spa-hono-postgres-better-auth-electron-workers
-#   spa-hono-postgres-better-auth-electron-workers-e2e
-#   spa-hono-postgres-better-auth-expo-bun-docker
-#   spa-hono-postgres-better-auth-expo-bun-docker-e2e
-#   spa-hono-postgres-better-auth-expo-docker
-#   spa-hono-postgres-better-auth-expo-docker-e2e
-#   spa-hono-postgres-better-auth-expo-workers
-#   spa-hono-postgres-better-auth-expo-workers-e2e
-#   spa-hono-postgres-better-auth-ui-sdk-bun-docker
-#   spa-hono-postgres-better-auth-ui-sdk-bun-docker-e2e
-#   spa-hono-postgres-better-auth-ui-sdk-docker
-#   spa-hono-postgres-better-auth-ui-sdk-docker-e2e
-#   spa-hono-postgres-better-auth-ui-sdk-electron-bun-docker
-#   spa-hono-postgres-better-auth-ui-sdk-electron-bun-docker-e2e
-#   spa-hono-postgres-better-auth-ui-sdk-electron-docker
-#   spa-hono-postgres-better-auth-ui-sdk-electron-docker-e2e
-#   spa-hono-postgres-better-auth-ui-sdk-electron-expo-bun-docker
-#   spa-hono-postgres-better-auth-ui-sdk-electron-expo-bun-docker-e2e
-#   spa-hono-postgres-better-auth-ui-sdk-electron-expo-docker
-#   spa-hono-postgres-better-auth-ui-sdk-electron-expo-docker-e2e
-#   spa-hono-postgres-better-auth-ui-sdk-electron-expo-workers
-#   spa-hono-postgres-better-auth-ui-sdk-electron-expo-workers-e2e
-#   spa-hono-postgres-better-auth-ui-sdk-electron-workers
-#   spa-hono-postgres-better-auth-ui-sdk-electron-workers-e2e
-#   spa-hono-postgres-better-auth-ui-sdk-expo-bun-docker
-#   spa-hono-postgres-better-auth-ui-sdk-expo-bun-docker-e2e
-#   spa-hono-postgres-better-auth-ui-sdk-expo-docker
-#   spa-hono-postgres-better-auth-ui-sdk-expo-docker-e2e
-#   spa-hono-postgres-better-auth-ui-sdk-expo-workers
-#   spa-hono-postgres-better-auth-ui-sdk-expo-workers-e2e
-#   spa-hono-postgres-better-auth-ui-sdk-workers
-#   spa-hono-postgres-better-auth-ui-sdk-workers-e2e
-#   spa-hono-postgres-better-auth-workers
-#   spa-hono-postgres-better-auth-workers-e2e
-#   spa-hono-postgres-prisma-better-auth-bun-docker
-#   spa-hono-postgres-prisma-better-auth-bun-docker-e2e
-#   spa-hono-postgres-prisma-better-auth-docker
-#   spa-hono-postgres-prisma-better-auth-docker-e2e
-#   spa-hono-postgres-prisma-better-auth-electron-bun-docker
-#   spa-hono-postgres-prisma-better-auth-electron-bun-docker-e2e
-#   spa-hono-postgres-prisma-better-auth-electron-docker
-#   spa-hono-postgres-prisma-better-auth-electron-docker-e2e
-#   spa-hono-postgres-prisma-better-auth-electron-expo-bun-docker
-#   spa-hono-postgres-prisma-better-auth-electron-expo-bun-docker-e2e
-#   spa-hono-postgres-prisma-better-auth-electron-expo-docker
-#   spa-hono-postgres-prisma-better-auth-electron-expo-docker-e2e
-#   spa-hono-postgres-prisma-better-auth-expo-bun-docker
-#   spa-hono-postgres-prisma-better-auth-expo-bun-docker-e2e
-#   spa-hono-postgres-prisma-better-auth-expo-docker
-#   spa-hono-postgres-prisma-better-auth-expo-docker-e2e
-#   spa-hono-postgres-prisma-better-auth-ui-sdk-bun-docker
-#   spa-hono-postgres-prisma-better-auth-ui-sdk-bun-docker-e2e
-#   spa-hono-postgres-prisma-better-auth-ui-sdk-docker
-#   spa-hono-postgres-prisma-better-auth-ui-sdk-docker-e2e
-#   spa-hono-postgres-prisma-better-auth-ui-sdk-electron-bun-docker
-#   spa-hono-postgres-prisma-better-auth-ui-sdk-electron-bun-docker-e2e
-#   spa-hono-postgres-prisma-better-auth-ui-sdk-electron-docker
-#   spa-hono-postgres-prisma-better-auth-ui-sdk-electron-docker-e2e
-#   spa-hono-postgres-prisma-better-auth-ui-sdk-electron-expo-bun-docker
-#   spa-hono-postgres-prisma-better-auth-ui-sdk-electron-expo-bun-docker-e2e
-#   spa-hono-postgres-prisma-better-auth-ui-sdk-electron-expo-docker
-#   spa-hono-postgres-prisma-better-auth-ui-sdk-electron-expo-docker-e2e
-#   spa-hono-postgres-prisma-better-auth-ui-sdk-expo-bun-docker
-#   spa-hono-postgres-prisma-better-auth-ui-sdk-expo-bun-docker-e2e
-#   spa-hono-postgres-prisma-better-auth-ui-sdk-expo-docker
-#   spa-hono-postgres-prisma-better-auth-ui-sdk-expo-docker-e2e
-#   spa-hono-sqlite-better-auth-bun-docker
-#   spa-hono-sqlite-better-auth-bun-docker-e2e
-#   spa-hono-sqlite-better-auth-docker
-#   spa-hono-sqlite-better-auth-docker-e2e
-#   spa-hono-sqlite-better-auth-electron-bun-docker
-#   spa-hono-sqlite-better-auth-electron-bun-docker-e2e
-#   spa-hono-sqlite-better-auth-electron-docker
-#   spa-hono-sqlite-better-auth-electron-docker-e2e
-#   spa-hono-sqlite-better-auth-electron-expo-bun-docker
-#   spa-hono-sqlite-better-auth-electron-expo-bun-docker-e2e
-#   spa-hono-sqlite-better-auth-electron-expo-docker
-#   spa-hono-sqlite-better-auth-electron-expo-docker-e2e
-#   spa-hono-sqlite-better-auth-expo-bun-docker
-#   spa-hono-sqlite-better-auth-expo-bun-docker-e2e
-#   spa-hono-sqlite-better-auth-expo-docker
-#   spa-hono-sqlite-better-auth-expo-docker-e2e
-#   spa-hono-sqlite-better-auth-ui-sdk-bun-docker
-#   spa-hono-sqlite-better-auth-ui-sdk-bun-docker-e2e
-#   spa-hono-sqlite-better-auth-ui-sdk-docker
-#   spa-hono-sqlite-better-auth-ui-sdk-docker-e2e
-#   spa-hono-sqlite-better-auth-ui-sdk-electron-bun-docker
-#   spa-hono-sqlite-better-auth-ui-sdk-electron-bun-docker-e2e
-#   spa-hono-sqlite-better-auth-ui-sdk-electron-docker
-#   spa-hono-sqlite-better-auth-ui-sdk-electron-docker-e2e
-#   spa-hono-sqlite-better-auth-ui-sdk-electron-expo-bun-docker
-#   spa-hono-sqlite-better-auth-ui-sdk-electron-expo-bun-docker-e2e
-#   spa-hono-sqlite-better-auth-ui-sdk-electron-expo-docker
-#   spa-hono-sqlite-better-auth-ui-sdk-electron-expo-docker-e2e
-#   spa-hono-sqlite-better-auth-ui-sdk-expo-bun-docker
-#   spa-hono-sqlite-better-auth-ui-sdk-expo-bun-docker-e2e
-#   spa-hono-sqlite-better-auth-ui-sdk-expo-docker
-#   spa-hono-sqlite-better-auth-ui-sdk-expo-docker-e2e
-#   tanstack-start-hono-mongodb-better-auth-bun-docker
-#   tanstack-start-hono-mongodb-better-auth-bun-docker-e2e
-#   tanstack-start-hono-mongodb-better-auth-docker
-#   tanstack-start-hono-mongodb-better-auth-docker-e2e
-#   tanstack-start-hono-mongodb-better-auth-expo-bun-docker
-#   tanstack-start-hono-mongodb-better-auth-expo-bun-docker-e2e
-#   tanstack-start-hono-mongodb-better-auth-expo-docker
-#   tanstack-start-hono-mongodb-better-auth-expo-docker-e2e
-#   tanstack-start-hono-mongodb-better-auth-ui-sdk-bun-docker
-#   tanstack-start-hono-mongodb-better-auth-ui-sdk-bun-docker-e2e
-#   tanstack-start-hono-mongodb-better-auth-ui-sdk-docker
-#   tanstack-start-hono-mongodb-better-auth-ui-sdk-docker-e2e
-#   tanstack-start-hono-mongodb-better-auth-ui-sdk-expo-bun-docker
-#   tanstack-start-hono-mongodb-better-auth-ui-sdk-expo-bun-docker-e2e
-#   tanstack-start-hono-mongodb-better-auth-ui-sdk-expo-docker
-#   tanstack-start-hono-mongodb-better-auth-ui-sdk-expo-docker-e2e
-#   tanstack-start-hono-mysql-better-auth-bun-docker
-#   tanstack-start-hono-mysql-better-auth-bun-docker-e2e
-#   tanstack-start-hono-mysql-better-auth-docker
-#   tanstack-start-hono-mysql-better-auth-docker-e2e
-#   tanstack-start-hono-mysql-better-auth-expo-bun-docker
-#   tanstack-start-hono-mysql-better-auth-expo-bun-docker-e2e
-#   tanstack-start-hono-mysql-better-auth-expo-docker
-#   tanstack-start-hono-mysql-better-auth-expo-docker-e2e
-#   tanstack-start-hono-mysql-better-auth-ui-sdk-bun-docker
-#   tanstack-start-hono-mysql-better-auth-ui-sdk-bun-docker-e2e
-#   tanstack-start-hono-mysql-better-auth-ui-sdk-docker
-#   tanstack-start-hono-mysql-better-auth-ui-sdk-docker-e2e
-#   tanstack-start-hono-mysql-better-auth-ui-sdk-expo-bun-docker
-#   tanstack-start-hono-mysql-better-auth-ui-sdk-expo-bun-docker-e2e
-#   tanstack-start-hono-mysql-better-auth-ui-sdk-expo-docker
-#   tanstack-start-hono-mysql-better-auth-ui-sdk-expo-docker-e2e
-#   tanstack-start-hono-mysql-prisma-better-auth-bun-docker
-#   tanstack-start-hono-mysql-prisma-better-auth-bun-docker-e2e
-#   tanstack-start-hono-mysql-prisma-better-auth-docker
-#   tanstack-start-hono-mysql-prisma-better-auth-docker-e2e
-#   tanstack-start-hono-mysql-prisma-better-auth-expo-bun-docker
-#   tanstack-start-hono-mysql-prisma-better-auth-expo-bun-docker-e2e
-#   tanstack-start-hono-mysql-prisma-better-auth-expo-docker
-#   tanstack-start-hono-mysql-prisma-better-auth-expo-docker-e2e
-#   tanstack-start-hono-mysql-prisma-better-auth-ui-sdk-bun-docker
-#   tanstack-start-hono-mysql-prisma-better-auth-ui-sdk-bun-docker-e2e
-#   tanstack-start-hono-mysql-prisma-better-auth-ui-sdk-docker
-#   tanstack-start-hono-mysql-prisma-better-auth-ui-sdk-docker-e2e
-#   tanstack-start-hono-mysql-prisma-better-auth-ui-sdk-expo-bun-docker
-#   tanstack-start-hono-mysql-prisma-better-auth-ui-sdk-expo-bun-docker-e2e
-#   tanstack-start-hono-mysql-prisma-better-auth-ui-sdk-expo-docker
-#   tanstack-start-hono-mysql-prisma-better-auth-ui-sdk-expo-docker-e2e
-#   tanstack-start-hono-postgres-better-auth-bun-docker
-#   tanstack-start-hono-postgres-better-auth-bun-docker-e2e
-#   tanstack-start-hono-postgres-better-auth-docker
-#   tanstack-start-hono-postgres-better-auth-docker-e2e
-#   tanstack-start-hono-postgres-better-auth-expo-bun-docker
-#   tanstack-start-hono-postgres-better-auth-expo-bun-docker-e2e
-#   tanstack-start-hono-postgres-better-auth-expo-docker
-#   tanstack-start-hono-postgres-better-auth-expo-docker-e2e
-#   tanstack-start-hono-postgres-better-auth-ui-sdk-bun-docker
-#   tanstack-start-hono-postgres-better-auth-ui-sdk-bun-docker-e2e
-#   tanstack-start-hono-postgres-better-auth-ui-sdk-docker
-#   tanstack-start-hono-postgres-better-auth-ui-sdk-docker-e2e
-#   tanstack-start-hono-postgres-better-auth-ui-sdk-expo-bun-docker
-#   tanstack-start-hono-postgres-better-auth-ui-sdk-expo-bun-docker-e2e
-#   tanstack-start-hono-postgres-better-auth-ui-sdk-expo-docker
-#   tanstack-start-hono-postgres-better-auth-ui-sdk-expo-docker-e2e
-#   tanstack-start-hono-postgres-prisma-better-auth-bun-docker
-#   tanstack-start-hono-postgres-prisma-better-auth-bun-docker-e2e
-#   tanstack-start-hono-postgres-prisma-better-auth-docker
-#   tanstack-start-hono-postgres-prisma-better-auth-docker-e2e
-#   tanstack-start-hono-postgres-prisma-better-auth-expo-bun-docker
-#   tanstack-start-hono-postgres-prisma-better-auth-expo-bun-docker-e2e
-#   tanstack-start-hono-postgres-prisma-better-auth-expo-docker
-#   tanstack-start-hono-postgres-prisma-better-auth-expo-docker-e2e
-#   tanstack-start-hono-postgres-prisma-better-auth-ui-sdk-bun-docker
-#   tanstack-start-hono-postgres-prisma-better-auth-ui-sdk-bun-docker-e2e
-#   tanstack-start-hono-postgres-prisma-better-auth-ui-sdk-docker
-#   tanstack-start-hono-postgres-prisma-better-auth-ui-sdk-docker-e2e
-#   tanstack-start-hono-postgres-prisma-better-auth-ui-sdk-expo-bun-docker
-#   tanstack-start-hono-postgres-prisma-better-auth-ui-sdk-expo-bun-docker-e2e
-#   tanstack-start-hono-postgres-prisma-better-auth-ui-sdk-expo-docker
-#   tanstack-start-hono-postgres-prisma-better-auth-ui-sdk-expo-docker-e2e
-#   tanstack-start-hono-sqlite-better-auth-bun-docker
-#   tanstack-start-hono-sqlite-better-auth-bun-docker-e2e
-#   tanstack-start-hono-sqlite-better-auth-docker
-#   tanstack-start-hono-sqlite-better-auth-docker-e2e
-#   tanstack-start-hono-sqlite-better-auth-expo-bun-docker
-#   tanstack-start-hono-sqlite-better-auth-expo-bun-docker-e2e
-#   tanstack-start-hono-sqlite-better-auth-expo-docker
-#   tanstack-start-hono-sqlite-better-auth-expo-docker-e2e
-#   tanstack-start-hono-sqlite-better-auth-ui-sdk-bun-docker
-#   tanstack-start-hono-sqlite-better-auth-ui-sdk-bun-docker-e2e
-#   tanstack-start-hono-sqlite-better-auth-ui-sdk-docker
-#   tanstack-start-hono-sqlite-better-auth-ui-sdk-docker-e2e
-#   tanstack-start-hono-sqlite-better-auth-ui-sdk-expo-bun-docker
-#   tanstack-start-hono-sqlite-better-auth-ui-sdk-expo-bun-docker-e2e
-#   tanstack-start-hono-sqlite-better-auth-ui-sdk-expo-docker
-#   tanstack-start-hono-sqlite-better-auth-ui-sdk-expo-docker-e2e
-#   tanstack-start-self-mongodb-better-auth-docker
-#   tanstack-start-self-mongodb-better-auth-docker-e2e
-#   tanstack-start-self-mongodb-better-auth-expo-docker
-#   tanstack-start-self-mongodb-better-auth-expo-docker-e2e
-#   tanstack-start-self-mongodb-better-auth-ui-sdk-docker
-#   tanstack-start-self-mongodb-better-auth-ui-sdk-docker-e2e
-#   tanstack-start-self-mongodb-better-auth-ui-sdk-expo-docker
-#   tanstack-start-self-mongodb-better-auth-ui-sdk-expo-docker-e2e
-#   tanstack-start-self-mysql-better-auth-docker
-#   tanstack-start-self-mysql-better-auth-docker-e2e
-#   tanstack-start-self-mysql-better-auth-expo-docker
-#   tanstack-start-self-mysql-better-auth-expo-docker-e2e
-#   tanstack-start-self-mysql-better-auth-expo-workers
-#   tanstack-start-self-mysql-better-auth-expo-workers-e2e
-#   tanstack-start-self-mysql-better-auth-ui-sdk-docker
-#   tanstack-start-self-mysql-better-auth-ui-sdk-docker-e2e
-#   tanstack-start-self-mysql-better-auth-ui-sdk-expo-docker
-#   tanstack-start-self-mysql-better-auth-ui-sdk-expo-docker-e2e
-#   tanstack-start-self-mysql-better-auth-ui-sdk-expo-workers
-#   tanstack-start-self-mysql-better-auth-ui-sdk-expo-workers-e2e
-#   tanstack-start-self-mysql-better-auth-ui-sdk-workers
-#   tanstack-start-self-mysql-better-auth-ui-sdk-workers-e2e
-#   tanstack-start-self-mysql-better-auth-workers
-#   tanstack-start-self-mysql-better-auth-workers-e2e
-#   tanstack-start-self-mysql-prisma-better-auth-docker
-#   tanstack-start-self-mysql-prisma-better-auth-docker-e2e
-#   tanstack-start-self-mysql-prisma-better-auth-expo-docker
-#   tanstack-start-self-mysql-prisma-better-auth-expo-docker-e2e
-#   tanstack-start-self-mysql-prisma-better-auth-ui-sdk-docker
-#   tanstack-start-self-mysql-prisma-better-auth-ui-sdk-docker-e2e
-#   tanstack-start-self-mysql-prisma-better-auth-ui-sdk-expo-docker
-#   tanstack-start-self-mysql-prisma-better-auth-ui-sdk-expo-docker-e2e
-#   tanstack-start-self-postgres-better-auth-docker
-#   tanstack-start-self-postgres-better-auth-docker-e2e
-#   tanstack-start-self-postgres-better-auth-expo-docker
-#   tanstack-start-self-postgres-better-auth-expo-docker-e2e
-#   tanstack-start-self-postgres-better-auth-expo-workers
-#   tanstack-start-self-postgres-better-auth-expo-workers-e2e
-#   tanstack-start-self-postgres-better-auth-ui-sdk-docker
-#   tanstack-start-self-postgres-better-auth-ui-sdk-docker-e2e
-#   tanstack-start-self-postgres-better-auth-ui-sdk-expo-docker
-#   tanstack-start-self-postgres-better-auth-ui-sdk-expo-docker-e2e
-#   tanstack-start-self-postgres-better-auth-ui-sdk-expo-workers
-#   tanstack-start-self-postgres-better-auth-ui-sdk-expo-workers-e2e
-#   tanstack-start-self-postgres-better-auth-ui-sdk-workers
-#   tanstack-start-self-postgres-better-auth-ui-sdk-workers-e2e
-#   tanstack-start-self-postgres-better-auth-workers
-#   tanstack-start-self-postgres-better-auth-workers-e2e
-#   tanstack-start-self-postgres-prisma-better-auth-docker
-#   tanstack-start-self-postgres-prisma-better-auth-docker-e2e
-#   tanstack-start-self-postgres-prisma-better-auth-expo-docker
-#   tanstack-start-self-postgres-prisma-better-auth-expo-docker-e2e
-#   tanstack-start-self-postgres-prisma-better-auth-ui-sdk-docker
-#   tanstack-start-self-postgres-prisma-better-auth-ui-sdk-docker-e2e
-#   tanstack-start-self-postgres-prisma-better-auth-ui-sdk-expo-docker
-#   tanstack-start-self-postgres-prisma-better-auth-ui-sdk-expo-docker-e2e
-#   tanstack-start-self-sqlite-better-auth-docker
-#   tanstack-start-self-sqlite-better-auth-docker-e2e
-#   tanstack-start-self-sqlite-better-auth-expo-docker
-#   tanstack-start-self-sqlite-better-auth-expo-docker-e2e
-#   tanstack-start-self-sqlite-better-auth-ui-sdk-docker
-#   tanstack-start-self-sqlite-better-auth-ui-sdk-docker-e2e
-#   tanstack-start-self-sqlite-better-auth-ui-sdk-expo-docker
-#   tanstack-start-self-sqlite-better-auth-ui-sdk-expo-docker-e2e
-import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
-
-import { AuthForm } from "#src/components/auth-form.tsx";
-
-// Browsers normalize backslashes and strip tabs/newlines before resolving URLs.
-const sameOriginPath = /^\/(?!\/)[^\\\t\r\n]*$/u;
-
-const isSameOriginRedirect = (value: unknown): value is string =>
-  typeof value === "string" && sameOriginPath.test(value);
-
-interface LoginSearch {
-  redirect?: string;
-}
-
-const validateSearch = (search: { redirect?: unknown }): LoginSearch => ({
-  // TanStack merges validated search with the input, so rejected values must be overwritten.
-  redirect: isSameOriginRedirect(search.redirect) ? search.redirect : undefined,
-});
-
-const LoginPage = () => {
-  const router = useRouter();
-  const search = Route.useSearch();
-
-  const handleSuccess = async () => {
-    await router.invalidate();
-    await router.navigate({ href: search.redirect ?? "/" });
-  };
-
-  return <AuthForm onSuccess={handleSuccess} />;
-};
-
-export const Route = createFileRoute("/login")({
-  validateSearch,
-  beforeLoad: ({ context, search }) => {
-    if (context.session) {
-      throw redirect({ href: search.redirect ?? "/" });
     }
   },
   component: LoginPage,

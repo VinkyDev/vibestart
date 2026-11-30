@@ -13,7 +13,7 @@ Selecting Docker adds a production Dockerfile, Compose configuration, and ignore
 
 Output follows the selected stack: static sites use a web server, SSR applications run their server build, and Hono uses the selected Node.js or Bun runtime. Database files and service data directories use persistent storage.
 
-Configure secrets and database addresses in the deployment environment, then start services with the generated Compose configuration. Add deployment files to an existing project with [`npx vibestart-cli add docker`](/docs/cli/add).
+Configure secrets and database addresses in the deployment environment, then start services with the generated Compose configuration. For Better Auth, generate `BETTER_AUTH_SECRET` once per deployment environment and reuse it on redeploys. Compose can read it from the git-ignored `.env` beside `docker-compose.yml`. Add deployment files to an existing project with [`npx vibestart-cli add docker`](/docs/cli/add).
 
 <ImageBuild
   steps={[
