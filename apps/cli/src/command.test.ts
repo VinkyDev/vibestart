@@ -1,15 +1,15 @@
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { runCommand } from "citty";
-import { afterAll, describe, expect, vi, it } from "vite-plus/test";
+import { execa } from "execa";
+import { afterAll, describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
 
 import { legalStacks, verificationSchema } from "@vibestart/core";
 import { registry } from "@vibestart/integrations";
 
-import { command } from "#/command.ts";
+import { run } from "#/command-test-utils.ts";
 
 const restApi = [
   "--frontend",
@@ -21,37 +21,6 @@ const restApi = [
   "--auth",
   "none",
 ];
-
-const failureSchema = z.object({ error: z.object({ message: z.string() }) });
-
-const run = async (...rawArgs: string[]) => {
-  const writes: string[] = [];
-
-  const write = vi
-    .spyOn(process.stdout, "write")
-    .mockImplementation((chunk: string | Uint8Array) => {
-      writes.push(String(chunk));
-
-      return true;
-    });
-
-  try {
-    await runCommand(command, { rawArgs: [...rawArgs, "--json"] });
-  } finally {
-    write.mockRestore();
-  }
-
-  const { exitCode } = process;
-  process.exitCode = undefined;
-  const output: unknown = JSON.parse(writes.join(""));
-  const failure = failureSchema.safeParse(output);
-
-  return {
-    exitCode,
-    message: failure.success ? failure.data.error.message : undefined,
-    output,
-  };
-};
 
 const listingSchema = z.object({
   kinds: z.array(
@@ -310,6 +279,27 @@ describe("creating a project", async () => {
     await rm(root, { force: true, recursive: true });
   });
 
+  it("suggests a shell command that enters a directory with spaces and an apostrophe", async () => {
+    const target = path.join(root, "team's projects", "my-api");
+    await mkdir(target, { recursive: true });
+    const { output } = await run(target, ...restApi, "--dry-run");
+
+    const steps = z.object({
+      nextSteps: z.array(z.object({ run: z.string() })),
+    });
+
+    const cd = steps
+      .parse(output)
+      .nextSteps.find((step) => step.run.startsWith("cd "));
+
+    const { stdout } = await execa(
+      `${cd?.run} && ${process.platform === "win32" ? "cd" : "pwd"}`,
+      { shell: true }
+    );
+
+    expect(path.relative(target, stdout)).toBe("");
+  });
+
   it("a dry run resolves the stack and lists the files, writing nothing", async () => {
     const { exitCode, output } = await run(directory, ...restApi, "--dry-run");
 
@@ -355,11 +345,13 @@ describe("creating a project", async () => {
       "--no-git"
     );
 
+    const cd: unknown = expect.stringMatching(/^cd /u);
+
     expect(created).toMatchObject({
       exitCode: 0,
       output: {
         nextSteps: [
-          { run: `cd ${path.relative(process.cwd(), directory)}` },
+          { run: cd },
           { run: "vp install" },
           { run: "vp run db:generate --name init" },
           { note: "creates apps/server/local.db", run: "vp run db:migrate" },

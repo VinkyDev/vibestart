@@ -42,8 +42,8 @@ export type Failure =
 export class CliError extends Error {
   readonly failure: Failure;
 
-  constructor(failure: Failure, message: string) {
-    super(message);
+  constructor(failure: Failure, message: string, options?: ErrorOptions) {
+    super(message, options);
     this.name = "CliError";
     this.failure = failure;
   }
