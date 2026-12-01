@@ -12,15 +12,17 @@ const packumentSchema = z
       z
         .object({
           dependencies: z.record(z.string(), z.string()).optional(),
+          peerDependencies: z.record(z.string(), z.string()).optional(),
           deprecated: z.union([z.string(), z.boolean()]).optional(),
         })
         // Some old publishes mark a version `true` or `false` rather than giving a notice.
-        .transform(({ dependencies, deprecated }) =>
+        .transform(({ dependencies, deprecated, peerDependencies }) =>
           deprecated === false
-            ? { dependencies }
+            ? { dependencies, peerDependencies }
             : {
                 dependencies,
                 deprecated: deprecated === true ? "deprecated" : deprecated,
+                peerDependencies,
               }
         )
     ),
