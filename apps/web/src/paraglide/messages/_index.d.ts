@@ -2232,6 +2232,13 @@ export const search_hint_open: ((inputs?: Search_Hint_OpenInputs, options?: { lo
 /**
 * | output |
 * | --- |
+* | "Search could not load. Reload the page to try again." |
+*
+*/
+export const search_load_error: ((inputs?: Search_Load_ErrorInputs, options?: { locale?: "en" | "zh" }) => LocalizedString) & __ParaglideMessageMetadata<Search_Load_ErrorInputs, { locale?: "en" | "zh" }, {}>;
+/**
+* | output |
+* | --- |
 * | "Search pages, concepts, commands…" |
 *
 */
@@ -3165,6 +3172,7 @@ export type Search_DocsInputs = {};
 export type Search_EmptyInputs = { query: NonNullable<unknown> };
 export type Search_Hint_MoveInputs = {};
 export type Search_Hint_OpenInputs = {};
+export type Search_Load_ErrorInputs = {};
 export type Search_PlaceholderInputs = {};
 export type Search_Placeholder_ShortInputs = {};
 export type Search_SearchingInputs = {};
