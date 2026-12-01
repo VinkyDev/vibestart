@@ -13,7 +13,7 @@ Docker 提供镜像和 Compose，Alchemy 用 TypeScript 描述云资源。两项
 
 生成方式随技术栈调整：静态站点由 Web 服务器提供资源，SSR 应用运行服务端构建产物，Hono 使用所选的 Node.js 或 Bun 运行时。数据库文件和数据库服务的数据目录使用持久化存储。
 
-在部署环境配置密钥与数据库地址后，使用项目生成的 Compose 配置启动服务。已有项目可通过 [`npx vibestart-cli add docker`](/docs/cli/add) 添加部署配置。
+在部署环境配置密钥与数据库地址后，使用项目生成的 Compose 配置启动服务。使用 Better Auth 时，每个部署环境只生成一次 `BETTER_AUTH_SECRET`，后续重新部署时继续使用原值。Compose 可从 `docker-compose.yml` 同级目录下已被 Git 忽略的 `.env` 文件读取该密钥。已有项目可通过 [`npx vibestart-cli add docker`](/docs/cli/add) 添加部署配置。
 
 <ImageBuild
   steps={[

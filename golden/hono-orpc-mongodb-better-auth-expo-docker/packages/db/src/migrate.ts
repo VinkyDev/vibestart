@@ -1,12 +1,16 @@
 import type { Database } from "#src/index.ts";
 
 /**
- * MongoDB has no schema to migrate: this builds the indexes each model declares and drops the ones no model
- * declares any more.
+ * Builds the indexes declared by the models and preserves existing indexes.
  * Better Auth's collections get the indexes it queries by.
  */
 export const migrateDatabase = async ({ connection }: Database) => {
-  await connection.syncIndexes();
+  await connection.createCollections();
+  await Promise.all(
+    Object.values(connection.models).map(async (model) => {
+      await model.createIndexes();
+    })
+  );
   const native = connection.getClient().db();
   await Promise.all([
     native

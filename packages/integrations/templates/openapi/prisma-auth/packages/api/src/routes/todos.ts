@@ -96,6 +96,14 @@ const deleteTodo = createRoute({
 
 const todoNotFound = { message: "Todo not found" };
 
+const missingTodoAsNull = (error: Error) => {
+  if (error instanceof Error && "code" in error && error.code === "P2025") {
+    return null;
+  }
+
+  throw error;
+};
+
 export const todoRoutes = ({ auth, db }: Services) => {
   const routes = new OpenAPIHono<{ Variables: { userId: string } }>();
 
@@ -113,10 +121,6 @@ export const todoRoutes = ({ auth, db }: Services) => {
     await next();
   });
 
-  // A write finds the user's row first: someone else's todo is not found either.
-  const findTodo = async (id: number, userId: string) =>
-    await db.todo.findFirst({ where: { id, userId } });
-
   return routes
     .openapi(listTodos, async (c) => {
       const rows = await db.todo.findMany({
@@ -132,27 +136,17 @@ export const todoRoutes = ({ auth, db }: Services) => {
       return c.json(row, 201);
     })
     .openapi(updateTodo, async (c) => {
-      const values = c.req.valid("json");
-      const row = await findTodo(c.req.valid("param").id, c.var.userId);
+      const row = await db.todo
+        .update({ data: c.req.valid("json"), where: { id: c.req.valid("param").id, userId: c.var.userId } })
+        .catch(missingTodoAsNull);
 
-      if (row === null) {
-        return c.json(todoNotFound, 404);
-      }
-
-      return c.json(
-        await db.todo.update({ data: values, where: { id: row.id } }),
-        200
-      );
+      return row === null ? c.json(todoNotFound, 404) : c.json(row, 200);
     })
     .openapi(deleteTodo, async (c) => {
-      const row = await findTodo(c.req.valid("param").id, c.var.userId);
+      const row = await db.todo
+        .delete({ where: { id: c.req.valid("param").id, userId: c.var.userId } })
+        .catch(missingTodoAsNull);
 
-      if (row === null) {
-        return c.json(todoNotFound, 404);
-      }
-
-      await db.todo.delete({ where: { id: row.id } });
-
-      return c.json(row, 200);
+      return row === null ? c.json(todoNotFound, 404) : c.json(row, 200);
     });
 };

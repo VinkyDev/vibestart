@@ -154,7 +154,7 @@ const selfApi = (ctx: Context) =>
           : []),
         contribute(
           agentsNotes,
-          `A route \`loader\` or component calls \`api.*\` from \`src/lib/api.ts\`. During SSR that client calls the router in-process${ctx.has("better-auth") ? " with the request's cookies" : ""}; in the browser it posts to \`/rpc\`. Loader data is dehydrated into the Query cache, so the browser does not refetch it.`
+          `A route \`loader\` or component calls \`api.*\` from \`src/lib/api.ts\`. During SSR that client calls the router in-process${ctx.has("better-auth") ? " with the request's cookies" : ""}; in the browser it posts to \`/rpc\`. Loader data is dehydrated into the Query cache. The browser reuses it during hydration while it is fresh (60 seconds by default).`
         ),
       ]
     : [
@@ -230,12 +230,12 @@ const honoNote = (ctx: Context) => {
     `\`vp run dev\` serves the app on :3000 and the API server (\`apps/server\`) on :${devServer(ctx.stack).port}. The browser talks only to the app: its ${routes}${auth ? " (including `/api/auth`)" : ""} ${forward} to the API server at \`SERVER_URL\`, so ${auth ? "session cookies are first-party and " : ""}there is no CORS configuration.`,
     ...(ctx.has("orpc")
       ? [
-          `During SSR, \`api.*\` from \`src/lib/api.ts\` calls \`SERVER_URL\` directly${auth ? " with the request's cookies" : ""}; in the browser it posts to \`/rpc\`. Loader data is dehydrated into the Query cache, so the browser does not refetch it.`,
+          `During SSR, \`api.*\` from \`src/lib/api.ts\` calls \`SERVER_URL\` directly${auth ? " with the request's cookies" : ""}; in the browser it posts to \`/rpc\`. Loader data is dehydrated into the Query cache. The browser reuses it during hydration while it is fresh (60 seconds by default).`,
         ]
       : []),
     ...(ctx.has("openapi") && todosExample(ctx.stack)
       ? [
-          `\`api.*\` from \`src/lib/api.ts\` wraps the typed \`hono/client\` from \`src/lib/client.ts\` in TanStack Query options. During SSR that client calls \`SERVER_URL\` directly${auth ? " with the request's cookies" : ""}; in the browser it calls \`/api\`. Loader data is dehydrated into the Query cache, so the browser does not refetch it.`,
+          `\`api.*\` from \`src/lib/api.ts\` wraps the typed \`hono/client\` from \`src/lib/client.ts\` in TanStack Query options. During SSR that client calls \`SERVER_URL\` directly${auth ? " with the request's cookies" : ""}; in the browser it calls \`/api\`. Loader data is dehydrated into the Query cache. The browser reuses it during hydration while it is fresh (60 seconds by default).`,
         ]
       : []),
   ].join(" ");

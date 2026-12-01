@@ -43,7 +43,7 @@ export const effectConventions = (ctx: Context) => [
           title: "Protected page",
           text: ctx.has("solid")
             ? "Wrap the page in SessionPage and register it in apps/web/src/router.tsx. The guard checks the session before entry and remounts private content when the user changes. Keep private Effect Atom registries inside that guarded content. Enforce authorization again in the RPC handler."
-            : "Put the route under `src/routes/_authenticated/`. The layout sends an anonymous visitor to `/login?redirect=\u2026`. The session sits on the route context (`context.session`), loaded once per navigation in `__root.tsx` from `/api/auth/get-session`. This is an SPA: the page hide is UX, and the procedure is the security boundary. Authenticated routes own a `RegistryProvider` keyed by session ID; sign-out or session replacement disposes private state without resetting public queries. The root observes Better Auth session changes and invalidates router context when the session ID changes.",
+            : "Put the route under `src/routes/_authenticated/`. The layout sends an anonymous visitor to `/login?redirect=\u2026`. The session sits on the route context (`context.session`), read by `__root.tsx` from `/api/auth/get-session` through a router-owned Effect cache with a 30-second freshness window. This is an SPA: the page hide is UX, and the procedure is the security boundary. Authenticated routes own a `RegistryProvider` keyed by session ID; sign-out or session replacement disposes private state without resetting public queries. Sign-in, sign-up, and sign-out invalidate the session cache before reloading the route.",
         },
       ]
     : []),

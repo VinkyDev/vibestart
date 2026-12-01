@@ -39,8 +39,17 @@ const staticRuntime = [
     "server {",
     "  listen 3000;",
     "  root /usr/share/nginx/html;",
+    "  location ~ ^/(api|rpc)(/|$) {",
+    "    default_type text/plain;",
+    '    return 404 "Not Found";',
+    "  }",
+    "  location ~ ^/assets(/|$) { try_files $uri =404; }",
     "  location / {",
-    "    try_files $uri $uri/ /index.html;",
+    "    try_files $uri $uri/ @spa;",
+    "  }",
+    "  location @spa {",
+    '    if ($http_accept !~* "text/html") { return 404; }',
+    "    rewrite ^ /index.html last;",
     "  }",
     "}",
     "EOF",
@@ -133,7 +142,7 @@ const renderDockerfile = (ctx: Context, read: ReadSlot) => {
         ? ["COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun"]
         : []),
       ctx.packageManager === "bun"
-        ? "COPY --chown=vp:vp package.json bun.lock ./"
+        ? "COPY --chown=vp:vp package.json bun.lock bunfig.toml ./"
         : "COPY --chown=vp:vp package.json pnpm-lock.yaml pnpm-workspace.yaml ./",
       ...packagePaths.map(
         (path) => `COPY --chown=vp:vp ${path}/package.json ${path}/`
@@ -306,7 +315,7 @@ const appServed = (ctx: Context) => {
 const staticProduction = [
   "## Production",
   "```sh\ndocker compose up --build\n```",
-  "This serves the web app on http://localhost:3000. The image is nginx with the files `vp run build` writes to `apps/web/dist`; a path with no file falls back to `index.html`, so client-side routes load directly.",
+  "This serves the web app on http://localhost:3000. The image is nginx with the files `vp run build` writes to `apps/web/dist`; HTML navigation to a client-side route falls back to `index.html`. Missing assets and API paths return 404.",
 ].join("\n\n");
 
 const apiRoutes = (ctx: Context) => {
@@ -409,7 +418,12 @@ const renderProduction = (ctx: Context, read: ReadSlot) => {
 
   return [
     "## Production",
-    `\`\`\`sh\n${auth ? "BETTER_AUTH_SECRET=$(openssl rand -base64 32) " : ""}docker compose up --build\n\`\`\``,
+    ...(auth
+      ? [
+          "On the first deployment, run `openssl rand -base64 32` and save the result as `BETTER_AUTH_SECRET=<value>` in the git-ignored `.env` beside `docker-compose.yml`. Compose reads it on every deployment. Keep the same value when redeploying.",
+        ]
+      : []),
+    "```sh\ndocker compose up --build\n```",
     `This ${starts}runs migrations once, then serves ${app} on http://localhost:3000.${ctx.has("sqlite") ? " The database lives at `/data/app.db` on the `data` volume." : ""}`,
     `The image runs ${apiServer === undefined ? "two" : "three"} entry points from the same build:`,
     `- \`${migrationCommand(ctx).join(" ")}\` applies pending migrations and exits;\n- ${serves}`,

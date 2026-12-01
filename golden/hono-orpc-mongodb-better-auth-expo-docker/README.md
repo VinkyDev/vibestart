@@ -59,7 +59,7 @@ vp run ready   # check + knip + test + production build
 
 ## Database
 
-Edit a schema in `packages/db/src/schema/`. A new field is optional or has a default, so existing documents still read. Then:
+Edit a schema in `packages/db/src/schema/`. A new field is optional or has a default, so existing documents still read. Run the command below after adding indexes. Remove obsolete indexes explicitly.
 
 ```sh
 vp run db:migrate   # builds the indexes the schemas declare
@@ -67,8 +67,10 @@ vp run db:migrate   # builds the indexes the schemas declare
 
 ## Production
 
+On the first deployment, run `openssl rand -base64 32` and save the result as `BETTER_AUTH_SECRET=<value>` in the git-ignored `.env` beside `docker-compose.yml`. Compose reads it on every deployment. Keep the same value when redeploying.
+
 ```sh
-BETTER_AUTH_SECRET=$(openssl rand -base64 32) docker compose up --build
+docker compose up --build
 ```
 
 This starts MongoDB, runs migrations once, then serves the API on http://localhost:3000.

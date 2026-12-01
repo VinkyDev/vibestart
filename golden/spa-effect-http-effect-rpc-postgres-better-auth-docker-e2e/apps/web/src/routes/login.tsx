@@ -22,6 +22,7 @@ const LoginPage = () => {
   const search = Route.useSearch();
 
   const handleSuccess = async () => {
+    router.options.context.sessionCache.invalidate();
     await router.invalidate();
     await router.navigate({ href: search.redirect ?? "/todos" });
   };

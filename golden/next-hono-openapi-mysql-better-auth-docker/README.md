@@ -68,8 +68,10 @@ vp run db:migrate    # applies it
 
 ## Production
 
+On the first deployment, run `openssl rand -base64 32` and save the result as `BETTER_AUTH_SECRET=<value>` in the git-ignored `.env` beside `docker-compose.yml`. Compose reads it on every deployment. Keep the same value when redeploying.
+
 ```sh
-BETTER_AUTH_SECRET=$(openssl rand -base64 32) docker compose up --build
+docker compose up --build
 ```
 
 This starts MySQL, runs migrations once, then serves the app on http://localhost:3000.

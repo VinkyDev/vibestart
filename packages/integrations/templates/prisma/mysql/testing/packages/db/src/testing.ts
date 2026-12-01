@@ -1,4 +1,4 @@
-import { createDb } from "#src/index.ts";
+import { createDb, createMigrationDb } from "#src/index.ts";
 import { migrateDatabase } from "#src/migrate.ts";
 import { testDatabaseName } from "#src/test-database-name.ts";
 
@@ -40,7 +40,13 @@ export const createTestDatabase = async () => {
   };
 
   try {
-    await migrateDatabase(db);
+    const migrationDb = createMigrationDb(url.href);
+
+    try {
+      await migrateDatabase(migrationDb);
+    } finally {
+      await migrationDb.$disconnect();
+    }
   } catch (error) {
     await remove();
     throw error;

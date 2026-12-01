@@ -1,7 +1,8 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { execa } from "execa";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
 import { writePlan } from "#/maintenance/apply.ts";
@@ -24,10 +25,13 @@ describe("writing a plan", () => {
     }
   });
 
-  it("writes nothing when any planned file changed after planning", () => {
+  it("writes nothing when any planned file changed after planning", async () => {
     const cwd = mkdtempSync(path.join(tmpdir(), "vibestart-apply-"));
     roots.push(cwd);
     writeText(cwd, "package.json", "{}\n");
+    writeText(cwd, "Dockerfile", "FROM planned\n");
+    await execa("git", ["init", "--quiet"], { cwd });
+    await execa("git", ["add", "package.json", "Dockerfile"], { cwd });
     writeText(cwd, "Dockerfile", "FROM edited-after-planning\n");
 
     const plan = {
@@ -45,9 +49,20 @@ describe("writing a plan", () => {
       ),
     };
 
-    expect(() => {
-      writePlan(cwd, plan);
-    }).toThrow("Changed since planning: Dockerfile");
+    await expect(writePlan(cwd, plan)).rejects.toThrow(
+      "Changed since planning: Dockerfile"
+    );
     expect(readText(cwd, "package.json")).toBe("{}\n");
+  });
+
+  it("cleans up the temporary file when replacement fails", () => {
+    const cwd = mkdtempSync(path.join(tmpdir(), "vibestart-apply-"));
+    roots.push(cwd);
+    mkdirSync(path.join(cwd, "Dockerfile"));
+
+    expect(() => {
+      writeText(cwd, "Dockerfile", "FROM target\n");
+    }).toThrow(/rename/u);
+    expect(readdirSync(cwd)).toStrictEqual(["Dockerfile"]);
   });
 });

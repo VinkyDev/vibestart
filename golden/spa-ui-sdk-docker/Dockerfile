@@ -17,8 +17,17 @@ COPY <<'EOF' /etc/nginx/conf.d/default.conf
 server {
   listen 3000;
   root /usr/share/nginx/html;
+  location ~ ^/(api|rpc)(/|$) {
+    default_type text/plain;
+    return 404 "Not Found";
+  }
+  location ~ ^/assets(/|$) { try_files $uri =404; }
   location / {
-    try_files $uri $uri/ /index.html;
+    try_files $uri $uri/ @spa;
+  }
+  location @spa {
+    if ($http_accept !~* "text/html") { return 404; }
+    rewrite ^ /index.html last;
   }
 }
 EOF

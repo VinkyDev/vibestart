@@ -318,6 +318,7 @@
 /** @typedef {{ query: NonNullable<unknown> }} Search_EmptyInputs */
 /** @typedef {{}} Search_Hint_MoveInputs */
 /** @typedef {{}} Search_Hint_OpenInputs */
+/** @typedef {{}} Search_Load_ErrorInputs */
 /** @typedef {{}} Search_PlaceholderInputs */
 /** @typedef {{}} Search_Placeholder_ShortInputs */
 /** @typedef {{}} Search_SearchingInputs */
@@ -1703,6 +1704,10 @@ export const search_hint_move = /** @type {(inputs: Search_Hint_MoveInputs) => L
 
 export const search_hint_open = /** @type {(inputs: Search_Hint_OpenInputs) => LocalizedString} */ () => {
 	return /** @type {LocalizedString} */ (`打开`)
+};
+
+export const search_load_error = /** @type {(inputs: Search_Load_ErrorInputs) => LocalizedString} */ () => {
+	return /** @type {LocalizedString} */ (`搜索加载失败。请重新加载页面后重试。`)
 };
 
 export const search_placeholder = /** @type {(inputs: Search_PlaceholderInputs) => LocalizedString} */ () => {

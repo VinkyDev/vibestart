@@ -88,7 +88,7 @@ vp run db:migrate
 
 <Tech href="https://mongoosejs.com" icon="mongoose" />
 
-Mongoose 9 defines each collection as a schema in `packages/db/src/schema/` and registers it as a model in `createDb`. MongoDB has no migrations: add a field as optional, or with a default, so documents written before it still read. `vp run db:migrate` builds the indexes the schemas declare, and with Better Auth the indexes its collections need; the server runs it before it starts.
+Mongoose 9 defines each collection as a schema in `packages/db/src/schema/` and registers it as a model in `createDb`. MongoDB has no migrations: add a field as optional, or with a default, so documents written before it still read. `vp run db:migrate` builds the indexes the schemas declare, and with Better Auth the indexes its collections need; the server runs it before it starts. It preserves existing indexes. Remove obsolete indexes explicitly.
 
 ```sh
 vp run db:migrate
