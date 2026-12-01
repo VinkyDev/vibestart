@@ -44,7 +44,7 @@ vp run deps update          # move every pin to its target, then refresh what it
 vp run deps update hono     # only matching pins and the pins that follow them
 ```
 
-`update` stops at the first failing step and leaves the moved pins in the working tree.
+`update` stops at the first failing step and leaves the moved pins in the working tree. The Ultracite pin follows the newest stable release that supports the Oxlint version bundled with Vite+. An exact version keeps fresh installs on that compatible release.
 
 A package the Expo SDK bundles, such as `react`, `react-native`, or `expo-router`, follows `expo` to the newest release in the range that SDK's `bundledNativeModules.json` names, as `expo install --fix` would; `react` is exact because React Native renders with that one version.
 
