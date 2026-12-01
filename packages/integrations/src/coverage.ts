@@ -89,14 +89,17 @@ const manifestFacets = (file: GeneratedFile) => {
 
 /**
  * Under Bun the sources are pnpm's (bun-sources.test.ts), so a Bun run checks that dependencies install, run their
- * trusted scripts, and resolve under Bun: every dependency, catalog range, override, and trusted package, and every
- * two choices together for the dependencies they bring in beside each other.
+ * trusted scripts, and resolve under Bun: every dependency, catalog range, override, and trusted package, the install
+ * policy in `bunfig.toml`, and every two choices together for the dependencies they bring in beside each other.
  */
 export const bunFacets = (stack: Stack, generation: Generation): Facets =>
   new Set([
     ...generation.files
       .filter((file) => file.path.endsWith("package.json"))
       .flatMap(manifestFacets),
+    ...generation.files
+      .filter((file) => file.path === "bunfig.toml")
+      .flatMap(fileFacets),
     ...choiceFacets(stack, 2),
   ]);
 

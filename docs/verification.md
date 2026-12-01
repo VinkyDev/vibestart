@@ -15,7 +15,7 @@ Stacks share most of their output: a database changes `packages/db` and a few fi
 A **facet** is one thing `ready` exercises in an output (`coverage.ts`). A pass vouches for every facet of its output, and a stack is **covered** when every one of its facets has a pass:
 
 - **Under pnpm**: each file `ready` reads, by path and content; each line of `pnpm-workspace.yaml`, whose catalog lists exactly the stack's dependencies; the setup commands; and every three of the stack's choices together, an empty kind included. A file is checked against its contexts, and a context is the choices that render the files beside it, so a bug that needs three choices to meet is still run.
-- **Under Bun**: Bun and pnpm generate the same sources and tests (`bun-sources.test.ts`), so a Bun pass only vouches for what Bun installs: each dependency name, catalog range, override, and trusted package, and every two choices together.
+- **Under Bun**: Bun and pnpm generate the same sources and tests (`bun-sources.test.ts`), so a Bun pass only vouches for what Bun installs: each dependency name, catalog range, override, and trusted package, the install policy in `bunfig.toml`, and every two choices together.
 
 `stacks plan` picks the runs: the goldens' pnpm tasks first, then, greedily, the stack that covers the most facets no pass has, the first label on a tie. Passes already recorded count first, so a template change runs only what covers the facets it changed. From an empty store, about a quarter of the stacks under pnpm and a few under Bun cover all of them (`verification-store.test.ts` holds the plan under half and a tenth).
 

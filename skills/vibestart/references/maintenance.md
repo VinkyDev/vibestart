@@ -44,6 +44,8 @@ Review the returned changes, conflicts, and manual entries before applying. The 
 
 ## Finish a write
 
+If the plan would write an existing ignored file outside the Git index, maintenance returns `failed` and lists the paths before writing. Move those files aside or intentionally commit them before applying the plan again.
+
 Review the write with `git status --short --untracked-files=all` and `git diff`. The write is finished when no conflict markers remain, every `manual` entry is ported or deliberately declined with the user, and the installation and checks in `next` pass.
 
 - **`conflicts`**: the files hold both sides between `<<<<<<< project`, `||||||| previous template`, `=======`, and `>>>>>>> target template`; installation was skipped. Resolve each using the user's code and the intended template change, rather than choosing every incoming side. A maintained file the user had deleted is restored; ask whether to keep it.

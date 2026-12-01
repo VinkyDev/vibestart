@@ -264,6 +264,27 @@ describe("project maintenance CLI", () => {
     expect(dockerfile).toContain(">>>>>>> target template");
   });
 
+  it("refuses to overwrite an ignored file outside the Git index", async () => {
+    const { cwd } = await fixture("pnpm", business("node"));
+    const record = readText(cwd, "vibestart.jsonc");
+    const content = "FROM custom-business-image\n";
+    writeText(cwd, ".git/info/exclude", "Dockerfile\n");
+    writeText(cwd, "Dockerfile", content);
+
+    const applied = await run("add", "docker", "--cwd", cwd, "--yes");
+
+    expect(applied).toMatchObject({
+      exitCode: 1,
+      output: { status: "failed" },
+    });
+    expect(applied.output.error).toContain("Dockerfile");
+    expect(readText(cwd, "Dockerfile")).toBe(content);
+    expect(readText(cwd, "vibestart.jsonc")).toBe(record);
+    await expect(git(cwd, "status", "--porcelain")).resolves.toMatchObject({
+      stdout: "",
+    });
+  });
+
   it("reports maintenance conflicts until the project resolves them", async () => {
     const { cwd } = await fixture("pnpm", business("node"));
     const manifest = readText(cwd, "package.json") ?? "";
