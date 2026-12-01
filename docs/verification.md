@@ -57,4 +57,6 @@ Records live on the orphan `verification` branch as `<platform>/<fingerprint>.js
 
 Router and Start generate route types by resolving the app's Vite config, without bundling it. Setup and `ready` both run `typegen`, so creation and a fresh clone have their route types before checking; the production build runs only at the end of `ready`. SPA browser journeys wait for the document and use the runner's element and assertion waits instead of waiting for network idle on every navigation. SSR journeys keep their existing navigation waits.
 
+The Windows MySQL job checks the root login over TLS using the CA from `actions-setup-mysql`. This primes the MySQL authentication cache before local test clients connect.
+
 The Linux MongoDB service sets `GLIBC_TUNABLES=glibc.pthread.rseq=1`, keeping glibc in charge of rseq so MongoDB uses per-thread caches. MongoDB's per-CPU allocator is unsafe on kernels 6.19 through 7.0.13 ([SERVER-125742](https://jira.mongodb.org/browse/SERVER-125742)); remove the setting once every hosted runner kernel includes the fix. Database tests still run against the same MongoDB 8 service.

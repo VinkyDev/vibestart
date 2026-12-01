@@ -137,10 +137,22 @@ jobs:
       # Service containers run only on Linux, so Windows installs MySQL; root's password matches the container's.
       - if: runner.os == 'Windows'
         name: Start MySQL
+        id: mysql
         uses: shogo82148/actions-setup-mysql@v1
         with:
           mysql-version: "8.4"
           root-password: mysql
+      # Full caching_sha2_password authentication over TLS primes the cache used by local test connections.
+      - if: runner.os == 'Windows'
+        name: Check MySQL authentication over TLS
+        shell: pwsh
+        env:
+          MYSQL_CA: ${{ steps.mysql.outputs.base-dir }}/var/ca.pem
+          MYSQL_PWD: mysql
+        run: |
+          mysql --no-defaults --protocol=TCP --host=127.0.0.1 --user=root --ssl-mode=VERIFY_CA "--ssl-ca=$env:MYSQL_CA" --execute="SELECT 1"
+          if ($LASTEXITCODE -ne 0) { throw "MySQL TLS authentication failed" }
+          "STACKS_MYSQL_URL=mysql://root:mysql@127.0.0.1:3306/mysql" >> $env:GITHUB_ENV
       # MongoDB listens on localhost:27017 without auth, as the Linux container does; stacks use STACKS_MONGODB_URL's default.
       - if: runner.os == 'Windows'
         # The Windows image ships MongoDB 7.0, the newest this action starts there; Linux runs mongo:8.
