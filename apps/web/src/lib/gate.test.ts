@@ -10,6 +10,7 @@ const file = (path: string, content: string) => ({
 });
 
 const project: Project = {
+  envFiles: [],
   files: [
     file(
       "package.json",

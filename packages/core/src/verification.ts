@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { Generation } from "#/generator.ts";
+import type { GeneratedFile, Generation } from "#/generator.ts";
 
 /** One platform's verification records for the current output, keyed by the stack's label. */
 export const verificationSchema = z.record(
@@ -25,13 +25,18 @@ export type Verification = z.infer<typeof verificationSchema>;
  * like every other file, so a wording change does not invalidate a verification.
  */
 export const fingerprint = async ({
+  envFiles,
   files,
   setup,
-}: Pick<Generation, "files" | "setup">) => {
+}: Pick<Generation, "files" | "setup"> & {
+  /** Deterministic defaults before local credentials and secrets are set. */
+  readonly envFiles: readonly Pick<GeneratedFile, "content" | "path">[];
+}) => {
   const digest = await crypto.subtle.digest(
     "SHA-256",
     new TextEncoder().encode(
       JSON.stringify({
+        envFiles: envFiles.length === 0 ? undefined : envFiles,
         files: files.filter((file) => !file.path.endsWith(".md")),
         setup,
       })

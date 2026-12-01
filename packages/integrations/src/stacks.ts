@@ -37,9 +37,17 @@ import {
 import { syncGoldens } from "./stacks/goldens.ts";
 import { print, writeProject } from "./stacks/project.ts";
 import { smokeStack } from "./stacks/smoke.ts";
-import { hostPlatform, verifyStack } from "./stacks/verify.ts";
+import {
+  hostPlatform,
+  maxVerificationWorkers,
+  verifyStack,
+} from "./stacks/verify.ts";
 
 const projectionPath = `${repoRoot}packages/integrations/verification.json`;
+
+const printError = (line: string) => {
+  process.stderr.write(`${line}\n`);
+};
 
 // A stack's `ready` runs several dev servers and a browser, so a few stacks saturate the CPU.
 const defaultJobs = Math.max(1, Math.floor(availableParallelism() / 4));
@@ -58,8 +66,9 @@ const usage = `Usage: vp run stacks <command> [pattern] [--out <dir>] [--force] 
                      On Linux and Windows each pass is written to <out>/results; CI records them
   smoke [pattern]    install Node/Bun Hono stacks, check, unit-test, build, and exercise modules/handlers without listening; no record
   goldens            regenerate golden/* from generator output
-  plan               print, as JSON, the CI jobs whose passes would cover every task verification.json
-                     does not: the fewest stacks that add a pass to each uncovered facet
+  plan [--evidence <dir>]
+                     print, as JSON, the CI jobs whose passes would cover every task verification.json
+                     does not. With --evidence, first collect CI evidence into <dir> and refresh verification.json
   evidence <dir>     on CI, copy the records of this pull request's earlier runs (or, on main, of the merged
                      pull request's runs) that match the current output to <dir>
   record <results> <store>
@@ -163,21 +172,31 @@ const verifyTasks = async (
     print(`Runs on ${platform()} write no results`);
   }
 
-  const verify = limitAsync(verifyStack, jobs);
+  const workers = Math.min(jobs, maxVerificationWorkers);
+  const available = Array.from({ length: workers }, (_, worker) => worker);
 
-  const results = await Promise.all(
-    selected.map(
-      async (task, index) => await verify({ ...task, force, index, out })
-    )
-  );
+  const verify = limitAsync(async (task: Task) => {
+    const worker = available.pop();
 
+    if (worker === undefined) {
+      throw new Error("No verification worker available");
+    }
+
+    try {
+      return await verifyStack({ ...task, force, out, worker });
+    } finally {
+      available.push(worker);
+    }
+  }, workers);
+
+  const results = await Promise.all(selected.map(verify));
   const passed = results.filter(Boolean).length;
   print(`${passed} of ${selected.length} stacks pass`);
 
   return passed === selected.length ? 0 : 1;
 };
 
-const pull = async (evidence: string | undefined) => {
+const pull = async (evidence: string | undefined, log = print) => {
   const store = cloneStore();
 
   const projection = await projectionOf(
@@ -196,18 +215,27 @@ const pull = async (evidence: string | undefined) => {
 
   for (const packageManager of packageManagers) {
     const covered = Object.values(projection.coverage[packageManager]);
-    print(
+    log(
       `${covered.length} of ${verifiedStacks.length} stacks under ${packageManager} covered by ${new Set(covered.map(({ by }) => by)).size} Linux records`
     );
   }
 
-  print(
+  log(
     `${Object.keys(projection.windows).length} of ${tasks.filter((task) => task.platform === "windows").length} goldens verified on Windows`
   );
+
+  return projection;
 };
 
-const plan = async () => {
-  print(JSON.stringify(batchesOf(await pendingTasks(verification))));
+const collectEvidence = async (dir: string, log = print) => {
+  mkdirSync(dir, { recursive: true });
+
+  const written = writeRecords(
+    dir,
+    await currentRecords(readRecords([downloadEvidence(log)]))
+  );
+
+  log(`${written} records from earlier runs vouch for the current output`);
 };
 
 interface Options {
@@ -318,20 +346,20 @@ export const main = async (args: readonly string[]) => {
   }
 
   if (command === "plan") {
-    await plan();
+    let projection = verification;
+
+    if (values.evidence !== undefined) {
+      await collectEvidence(values.evidence, printError);
+      projection = await pull(values.evidence, printError);
+    }
+
+    print(JSON.stringify(batchesOf(await pendingTasks(projection))));
 
     return 0;
   }
 
   if (command === "evidence" && first !== undefined) {
-    mkdirSync(first, { recursive: true });
-
-    const written = writeRecords(
-      first,
-      await currentRecords(readRecords([downloadEvidence(print)]))
-    );
-
-    print(`${written} records from earlier runs vouch for the current output`);
+    await collectEvidence(first);
 
     return 0;
   }

@@ -13,6 +13,7 @@ const previewSchema: z.ZodType<StackPreview> = z.object({
   projects: z.record(
     z.string(),
     z.object({
+      envFiles: z.array(z.object({ content: z.string(), path: z.string() })),
       files: z.array(
         z.object({
           content: z.int().nonnegative(),

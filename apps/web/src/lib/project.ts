@@ -9,6 +9,7 @@ import type {
 
 export interface Project {
   readonly packageManager: PackageManager;
+  readonly envFiles: readonly Pick<GeneratedFile, "content" | "path">[];
   readonly files: readonly GeneratedFile[];
   readonly setup: readonly SetupCommand[];
   readonly gettingStarted: readonly GettingStartedStep[];

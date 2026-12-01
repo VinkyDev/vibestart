@@ -103,7 +103,7 @@ Generated code uses the idiom a library documents. When a lint rule misfires on 
 
 ## Verification
 
-[Verification](verification.md) explains fingerprints, coverage facets, the verification store, and CI. Standard and Effect stacks use the same matrix; records apply only to the generated output they cover.
+[Verification](verification.md) explains fingerprints, coverage facets, the verification store, and CI. Standard and Effect stacks use the same matrix. CI and the CLI hash the generated output with its deterministic `.env` defaults, and the Studio ships those same defaults in its previews for the browser fingerprint check.
 
 ## Package manager and runtime
 
