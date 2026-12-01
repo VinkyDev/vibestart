@@ -318,6 +318,7 @@
 /** @typedef {{ query: NonNullable<unknown> }} Search_EmptyInputs */
 /** @typedef {{}} Search_Hint_MoveInputs */
 /** @typedef {{}} Search_Hint_OpenInputs */
+/** @typedef {{}} Search_Load_ErrorInputs */
 /** @typedef {{}} Search_PlaceholderInputs */
 /** @typedef {{}} Search_Placeholder_ShortInputs */
 /** @typedef {{}} Search_SearchingInputs */
@@ -1711,6 +1712,10 @@ export const search_hint_move = /** @type {(inputs: Search_Hint_MoveInputs) => L
 
 export const search_hint_open = /** @type {(inputs: Search_Hint_OpenInputs) => LocalizedString} */ () => {
 	return /** @type {LocalizedString} */ (`to open`)
+};
+
+export const search_load_error = /** @type {(inputs: Search_Load_ErrorInputs) => LocalizedString} */ () => {
+	return /** @type {LocalizedString} */ (`Search could not load. Reload the page to try again.`)
 };
 
 export const search_placeholder = /** @type {(inputs: Search_PlaceholderInputs) => LocalizedString} */ () => {
