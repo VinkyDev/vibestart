@@ -29,7 +29,7 @@ pnpm 是默认包管理器，提供 workspace 与依赖隔离。依赖版本集�
 
 <Tech href="https://bun.sh" icon="bun" />
 
-Bun 可作为包管理器，也可作为 Hono 的运行时，两项选择相互独立。选择 Bun 包管理器时，workspace 与 catalog 位于根 `package.json`，锁文件为 `bun.lock`。
+Bun 可作为包管理器，也可作为 Hono 的运行时，两项选择相互独立。选择 Bun 包管理器时，workspace 与 catalog 位于根 `package.json`，锁文件为 `bun.lock`。`bunfig.toml` 让新发布的版本在一天后才会被安装，与 pnpm 的默认行为一致；几小时内被撤回的问题版本因此不会进入新的安装。
 
 两种包管理器均通过 `vp install` 安装依赖。选择 Bun 运行时后，Hono 使用 Bun 启动；前端框架和工具链仍使用其既有运行方式。示例见[创建项目](/docs/cli/create#runtime)。
 
