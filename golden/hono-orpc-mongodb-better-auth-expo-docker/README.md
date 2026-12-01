@@ -59,7 +59,7 @@ vp run ready   # check + knip + test + production build
 
 ## Database
 
-Edit a schema in `packages/db/src/schema/`. A new field is optional or has a default, so existing documents still read. Then:
+Edit a schema in `packages/db/src/schema/`. A new field is optional or has a default, so existing documents still read. Run the command below after adding indexes. Remove obsolete indexes explicitly.
 
 ```sh
 vp run db:migrate   # builds the indexes the schemas declare

@@ -63,14 +63,16 @@ const renderMigrate = (ctx: Context) => {
     'import type { Database } from "#src/index.ts";',
     "",
     "/**",
-    " * MongoDB has no schema to migrate: this builds the indexes each model declares and drops the ones no model",
-    " * declares any more.",
+    " * Builds the indexes declared by the models and preserves existing indexes.",
     ...(auth
       ? [" * Better Auth's collections get the indexes it queries by."]
       : []),
     " */",
     "export const migrateDatabase = async ({ connection }: Database) => {",
-    "  await connection.syncIndexes();",
+    "  await connection.createCollections();",
+    "  await Promise.all(Object.values(connection.models).map(async (model) => {",
+    "    await model.createIndexes();",
+    "  }));",
     ...(auth
       ? [
           "  const native = connection.getClient().db();",
@@ -86,7 +88,7 @@ const renderMigrate = (ctx: Context) => {
 
 const schemaConvention = (ctx: Context) =>
   [
-    "Each collection is a Mongoose schema in `packages/db/src/schema/`, registered as a model in `createDb`. MongoDB has no migrations: a new field is optional, or has a default, so documents written before it still read. `vp run db:migrate` builds the indexes the schemas declare; run it after adding or removing one.",
+    "Each collection is a Mongoose schema in `packages/db/src/schema/`, registered as a model in `createDb`. MongoDB has no migrations: a new field is optional, or has a default, so documents written before it still read. `vp run db:migrate` builds the indexes the schemas declare; run it after adding one. Remove obsolete indexes explicitly.",
     "Queries return plain objects (`.lean()`). The API exposes an `ObjectId` as a 24-character hex string `id`; validate one with Zod before a query uses it.",
     ...(ctx.has("better-auth")
       ? [
@@ -138,7 +140,7 @@ export const mongoose = defineIntegration({
       contribute(readmeSections, () =>
         [
           "## Database",
-          "Edit a schema in `packages/db/src/schema/`. A new field is optional or has a default, so existing documents still read. Then:",
+          "Edit a schema in `packages/db/src/schema/`. A new field is optional or has a default, so existing documents still read. Run the command below after adding indexes. Remove obsolete indexes explicitly.",
           [
             "```sh",
             commentedShell([

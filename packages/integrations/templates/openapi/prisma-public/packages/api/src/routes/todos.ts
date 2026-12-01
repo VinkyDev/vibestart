@@ -85,11 +85,16 @@ const deleteTodo = createRoute({
 
 const todoNotFound = { message: "Todo not found" };
 
-export const todoRoutes = ({ db }: Services) => {
-  const findTodo = async (id: number) =>
-    await db.todo.findUnique({ where: { id } });
+const missingTodoAsNull = (error: Error) => {
+  if (error instanceof Error && "code" in error && error.code === "P2025") {
+    return null;
+  }
 
-  return new OpenAPIHono()
+  throw error;
+};
+
+export const todoRoutes = ({ db }: Services) =>
+  new OpenAPIHono()
     .openapi(listTodos, async (c) =>
       c.json(await db.todo.findMany({ orderBy: { id: "asc" } }), 200)
     )
@@ -99,27 +104,16 @@ export const todoRoutes = ({ db }: Services) => {
       return c.json(row, 201);
     })
     .openapi(updateTodo, async (c) => {
-      const values = c.req.valid("json");
-      const row = await findTodo(c.req.valid("param").id);
+      const row = await db.todo
+        .update({ data: c.req.valid("json"), where: c.req.valid("param") })
+        .catch(missingTodoAsNull);
 
-      if (row === null) {
-        return c.json(todoNotFound, 404);
-      }
-
-      return c.json(
-        await db.todo.update({ data: values, where: { id: row.id } }),
-        200
-      );
+      return row === null ? c.json(todoNotFound, 404) : c.json(row, 200);
     })
     .openapi(deleteTodo, async (c) => {
-      const row = await findTodo(c.req.valid("param").id);
+      const row = await db.todo
+        .delete({ where: c.req.valid("param") })
+        .catch(missingTodoAsNull);
 
-      if (row === null) {
-        return c.json(todoNotFound, 404);
-      }
-
-      await db.todo.delete({ where: { id: row.id } });
-
-      return c.json(row, 200);
+      return row === null ? c.json(todoNotFound, 404) : c.json(row, 200);
     });
-};

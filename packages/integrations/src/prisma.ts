@@ -244,25 +244,6 @@ const migrationsFolder = fileURLToPath(new URL("migrations", import.meta.url));
 // Prisma Migrate's history table: \`prisma migrate dev\` and \`prisma migrate status\` read what this applies.
 const historyTable = \`${historyTables[serverDatabase(ctx)]}\`;
 
-// Prisma writes one statement per \`;\`-terminated line block, and comments on lines of their own.
-const statementsOf = (script: string) =>
-  script
-    .split(/;\\s*$/mu)
-    .map((statement) => statement.replaceAll(/^--.*$/gmu, "").trim())
-    .filter((statement) => statement !== "");
-
-const executeInOrder = async (
-  db: Pick<Database, "$executeRawUnsafe">,
-  [statement, ...rest]: string[]
-): Promise<void> => {
-  if (statement === undefined) {
-    return;
-  }
-
-  await db.$executeRawUnsafe(statement);
-  await executeInOrder(db, rest);
-};
-
 // The statements a run needs: Prisma's client binds a transaction's queries to one connection.
 type Session = Pick<
   Database,
@@ -278,7 +259,11 @@ const applyMigration = async (db: Session, name: string) => {
   const id = randomUUID();
   const checksum = createHash("sha256").update(script).digest("hex");
   await db.$executeRaw\`INSERT INTO _prisma_migrations (id, checksum, migration_name) VALUES (\${id}, \${checksum}, \${name})\`;
-  await executeInOrder(db, statementsOf(script));
+
+  if (script.trim() !== "") {
+    await db.$executeRawUnsafe(script);
+  }
+
   await db.$executeRaw\`UPDATE _prisma_migrations SET finished_at = CURRENT_TIMESTAMP, applied_steps_count = 1 WHERE id = \${id}\`;
 };
 
@@ -384,10 +369,11 @@ export const prisma = defineIntegration({
         "packages/db/src/migrations/migration_lock.toml",
         migrationLock(ctx)
       ),
-      migrationEntry(ctx, [
-        "await migrateDatabase(db);",
-        closeDatabase(ctx.stack),
-      ]),
+      migrationEntry(
+        ctx,
+        ["await migrateDatabase(db);", closeDatabase(ctx.stack)],
+        database === "mysql" ? "createMigrationDb" : "createDb"
+      ),
       // `prisma migrate dev` needs a database; the first migration is the schema's diff from nothing.
       ...(hasTables(ctx.stack)
         ? [

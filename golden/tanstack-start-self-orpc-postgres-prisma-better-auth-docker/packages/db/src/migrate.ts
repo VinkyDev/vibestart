@@ -19,25 +19,6 @@ const historyTable = `CREATE TABLE IF NOT EXISTS _prisma_migrations (
   applied_steps_count INTEGER NOT NULL DEFAULT 0
 )`;
 
-// Prisma writes one statement per `;`-terminated line block, and comments on lines of their own.
-const statementsOf = (script: string) =>
-  script
-    .split(/;\s*$/mu)
-    .map((statement) => statement.replaceAll(/^--.*$/gmu, "").trim())
-    .filter((statement) => statement !== "");
-
-const executeInOrder = async (
-  db: Pick<Database, "$executeRawUnsafe">,
-  [statement, ...rest]: string[]
-): Promise<void> => {
-  if (statement === undefined) {
-    return;
-  }
-
-  await db.$executeRawUnsafe(statement);
-  await executeInOrder(db, rest);
-};
-
 // The statements a run needs: Prisma's client binds a transaction's queries to one connection.
 type Session = Pick<
   Database,
@@ -53,7 +34,11 @@ const applyMigration = async (db: Session, name: string) => {
   const id = randomUUID();
   const checksum = createHash("sha256").update(script).digest("hex");
   await db.$executeRaw`INSERT INTO _prisma_migrations (id, checksum, migration_name) VALUES (${id}, ${checksum}, ${name})`;
-  await executeInOrder(db, statementsOf(script));
+
+  if (script.trim() !== "") {
+    await db.$executeRawUnsafe(script);
+  }
+
   await db.$executeRaw`UPDATE _prisma_migrations SET finished_at = CURRENT_TIMESTAMP, applied_steps_count = 1 WHERE id = ${id}`;
 };
 
