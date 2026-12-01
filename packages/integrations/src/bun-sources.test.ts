@@ -3,9 +3,10 @@ import { describe, expect, it } from "vite-plus/test";
 import { stackLabel } from "#/stack-label.ts";
 import { verifiedGeneration, verifiedStacks } from "#/verification.ts";
 
-// Bun moves the workspace and catalog into package.json, trusts the install scripts it must run, and builds its image
-// with Bun; the recorded blueprint names the package manager.
+// Bun moves the workspace and catalog into package.json, trusts the install scripts it must run, holds back new
+// releases in bunfig.toml, and builds its image with Bun; the recorded blueprint names the package manager.
 const bunOwned = new Set([
+  "bunfig.toml",
   "Dockerfile",
   "package.json",
   "pnpm-workspace.yaml",

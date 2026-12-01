@@ -74,14 +74,32 @@ export const writeText = (
   const temporary = `${target}.${randomUUID()}.vibestart-tmp`;
   // O_EXCL prevents a stale or malicious temporary symlink from being followed.
   const descriptor = openSync(temporary, "wx", mode);
+  let needsClose = true;
+  let replaced = false;
 
   try {
     writeFileSync(descriptor, content);
     fsyncSync(descriptor);
-  } finally {
+    needsClose = false;
     closeSync(descriptor);
-  }
+    chmodSync(temporary, mode);
+    renameSync(temporary, target);
+    replaced = true;
+  } finally {
+    if (needsClose) {
+      try {
+        closeSync(descriptor);
+      } catch {
+        // Preserve the write or sync error.
+      }
+    }
 
-  chmodSync(temporary, mode);
-  renameSync(temporary, target);
+    if (!replaced) {
+      try {
+        unlinkSync(temporary);
+      } catch {
+        // Keep the error that stopped the write.
+      }
+    }
+  }
 };

@@ -34,7 +34,28 @@ export const assertCleanWorktree = async (cwd: string) => {
   }
 };
 
-export const writePlan = (cwd: string, plan: Plan) => {
+export const writePlan = async (cwd: string, plan: Plan) => {
+  const existing = plan.changes
+    .filter(({ before }) => before !== null)
+    .map(({ path }) => path);
+
+  if (existing.length > 0) {
+    const { stdout } = await execa(
+      "git",
+      ["--literal-pathspecs", "ls-files", "--cached", "-z", "--", ...existing],
+      { cwd }
+    );
+
+    const tracked = new Set(stdout.split("\0"));
+    const untracked = existing.filter((file) => !tracked.has(file));
+
+    if (untracked.length > 0) {
+      throw new MaintenanceError(
+        `Refusing to overwrite files Git does not track: ${untracked.join(", ")}. Move them aside or commit them before applying the plan.`
+      );
+    }
+  }
+
   for (const change of plan.changes) {
     if (readText(cwd, change.path) !== change.before) {
       throw new MaintenanceError(`Changed since planning: ${change.path}`);
