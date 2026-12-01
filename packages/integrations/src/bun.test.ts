@@ -53,11 +53,13 @@ describe("package manager and Hono runtime", () => {
       expect({
         manager: root.packageManager,
         pnpmWorkspace: files.has("pnpm-workspace.yaml"),
+        bunReleaseAge: files.get("bunfig.toml")?.includes("minimumReleaseAge"),
         bunCatalog: root.workspaces?.catalog.hono !== undefined,
         lock: generation.setup[0]?.writes,
       }).toStrictEqual({
         manager: `${packageManager}@${toolchainVersions[packageManager]}`,
         pnpmWorkspace: packageManager === "pnpm",
+        bunReleaseAge: packageManager === "bun" ? true : undefined,
         bunCatalog: packageManager === "bun",
         lock: [packageManager === "bun" ? "bun.lock" : "pnpm-lock.yaml"],
       });
