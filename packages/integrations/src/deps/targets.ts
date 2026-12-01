@@ -7,6 +7,7 @@ import {
   minVersion,
   prerelease,
   rcompare,
+  satisfies,
   valid,
 } from "semver";
 
@@ -20,6 +21,9 @@ export interface Packument {
       {
         readonly deprecated?: string | undefined;
         readonly dependencies?: Readonly<Record<string, string>> | undefined;
+        readonly peerDependencies?:
+          | Readonly<Record<string, string>>
+          | undefined;
       }
     >
   >;
@@ -118,6 +122,34 @@ const followers: ReadonlyMap<string, Follower> = new Map([
             ?.vite;
 
         return range === undefined ? undefined : split(range).version;
+      },
+    },
+  ],
+  [
+    // Ultracite enables rules from the Oxlint release it requires.
+    "ultracite",
+    {
+      rule: "vite-plus",
+      source: "vite-plus",
+      version: (vitePlus, releases) => {
+        const oxlint = vitePlusVersion("oxlint").version(vitePlus, releases);
+
+        const compatible = Object.entries(
+          releases.packument("ultracite").versions
+        )
+          .filter(([, { deprecated, peerDependencies }]) => {
+            const range = peerDependencies?.oxlint;
+
+            return (
+              deprecated === undefined &&
+              oxlint !== undefined &&
+              range !== undefined &&
+              satisfies(oxlint, range)
+            );
+          })
+          .map(([version]) => version);
+
+        return maxSatisfying(compatible, "*") ?? undefined;
       },
     },
   ],

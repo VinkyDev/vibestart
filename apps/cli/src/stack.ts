@@ -92,19 +92,36 @@ export const incompleteStack = (stacks: readonly Stack[]) => {
 };
 
 const blueprintSchema = createBlueprintSchema(registry);
+const recipeTimeoutMs = 15_000;
 
 const readRecipe = async (source: string) => {
   if (/^https?:\/\//u.test(source)) {
-    const response = await fetch(source);
+    try {
+      const response = await fetch(source, {
+        signal: AbortSignal.timeout(recipeTimeoutMs),
+      });
 
-    if (!response.ok) {
+      if (!response.ok) {
+        throw new CliError(
+          { code: "invalid-recipe" },
+          `Fetching ${source} returned ${response.status} ${response.statusText}.`
+        );
+      }
+
+      return await response.text();
+    } catch (error) {
+      if (error instanceof CliError) {
+        throw error;
+      }
+
+      const cause = error instanceof Error ? error.cause : undefined;
+      const detail = cause instanceof Error ? ` (${cause.message})` : "";
       throw new CliError(
         { code: "invalid-recipe" },
-        `Fetching ${source} returned ${response.status} ${response.statusText}.`
+        `Cannot read ${source}: ${String(error)}${detail}`,
+        { cause: error }
       );
     }
-
-    return await response.text();
   }
 
   try {

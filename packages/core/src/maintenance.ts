@@ -11,6 +11,9 @@ export interface FileChange {
 
 const lines = (text: string) => text.replace(/\n$/u, "");
 
+const normalize = (text: string | null) =>
+  text?.replaceAll("\r\n", "\n") ?? null;
+
 const conflictMarkers = (local: string, base: string | null, target: string) =>
   `${[
     "<<<<<<< project",
@@ -27,42 +30,47 @@ const conflictMarkers = (local: string, base: string | null, target: string) =>
  */
 export const mergeFile = (
   path: string,
-  base: string | null,
-  local: string | null,
-  target: string | null
+  previous: string | null,
+  before: string | null,
+  next: string | null
 ): FileChange => {
-  if (target === base || target === null || local === target) {
-    return { after: local, before: local, conflict: false, path };
-  }
+  const base = normalize(previous);
+  const local = normalize(before);
+  const target = normalize(next);
 
-  if (local === base) {
-    return { after: target, before: local, conflict: false, path };
+  if (target === base || target === null || local === target) {
+    return { after: before, before, conflict: false, path };
   }
 
   if (local === null) {
-    return { after: target, before: local, conflict: true, path };
+    return { after: next, before, conflict: base !== null, path };
+  }
+
+  const eol =
+    /\r?\n/u.exec(before ?? "")?.[0] ?? /\r?\n/u.exec(next ?? "")?.[0];
+
+  const change = (after: string, conflict = false): FileChange => ({
+    after: eol === "\r\n" ? after.replaceAll("\n", eol) : after,
+    before,
+    conflict,
+    path,
+  });
+
+  if (local === base) {
+    return change(target);
   }
 
   if (base === null) {
-    return {
-      after: conflictMarkers(local, base, target),
-      before: local,
-      conflict: true,
-      path,
-    };
+    return change(conflictMarkers(local, base, target), true);
   }
 
   if (/\.jsonc?$/u.test(path)) {
     const merged = mergeJson(base, local, target);
 
-    return {
-      after: merged.conflict
-        ? conflictMarkers(local, base, target)
-        : merged.result,
-      before: local,
-      conflict: merged.conflict,
-      path,
-    };
+    return change(
+      merged.conflict ? conflictMarkers(local, base, target) : merged.result,
+      merged.conflict
+    );
   }
 
   const merged = mergeDiff3(
@@ -74,12 +82,7 @@ export const mergeFile = (
     }
   );
 
-  return {
-    after: merged.result.join("\n"),
-    before: local,
-    conflict: merged.conflict,
-    path,
-  };
+  return change(merged.result.join("\n"), merged.conflict);
 };
 
 export const diffText = ({

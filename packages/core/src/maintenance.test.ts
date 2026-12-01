@@ -9,6 +9,18 @@ describe("three-way template maintenance", () => {
     ).toMatchObject({ after: "local\nb\ntarget\n", conflict: false });
   });
 
+  it.each([
+    { local: "a\r\nb\r\nc\r\n", expected: "a\r\nb\r\ntarget\r\n" },
+    { local: "local\r\nb\r\nc\r\n", expected: "local\r\nb\r\ntarget\r\n" },
+  ])(
+    "preserves CRLF when applying a template edit to $local",
+    ({ local, expected }) => {
+      expect(
+        mergeFile("config.ts", "a\nb\nc\n", local, "a\nb\ntarget\n")
+      ).toMatchObject({ after: expected, before: local, conflict: false });
+    }
+  );
+
   it("keeps both edits visible when they overlap", () => {
     const result = mergeFile("config.ts", "a\n", "local\n", "target\n");
     expect(result.conflict).toBeTruthy();

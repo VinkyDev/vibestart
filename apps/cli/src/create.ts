@@ -130,6 +130,22 @@ const installVitePlus = {
   run: "curl -fsSL https://vite.plus | bash",
 };
 
+const changeDirectory = (relative: string) => {
+  if (process.platform === "win32") {
+    const command = path.isAbsolute(relative) ? "cd /d" : "cd";
+
+    return `${command} "${relative}"`;
+  }
+
+  const directory = relative.startsWith("-") ? `./${relative}` : relative;
+
+  const quoted = /^[\w./-]+$/u.test(directory)
+    ? directory
+    : `'${directory.replaceAll("'", "'\"'\"'")}'`;
+
+  return `cd ${quoted}`;
+};
+
 const chooseAddons = async (options: Options, addons: Given["addons"]) => {
   if (addons !== undefined) {
     return addons;
@@ -291,7 +307,7 @@ export const create = async (
   const nextSteps: NextStep[] = [
     ...installBun,
     ...(vitePlus ? [] : [installVitePlus]),
-    ...(relative === "" ? [] : [{ run: `cd ${relative}` }]),
+    ...(relative === "" ? [] : [{ run: changeDirectory(relative) }]),
     ...(options.install ? [] : generation.setup.map(({ run }) => ({ run }))),
     ...generation.gettingStarted.map(({ run, note }) => ({
       note: note?.text,

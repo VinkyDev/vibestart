@@ -17,7 +17,7 @@ export const catalog = {
     "@types/node": "^26.6.11",
     knip: "^6.48.0",
     typescript: "^7.0.2",
-    ultracite: "^8.3.1",
+    ultracite: "8.3.1",
     undici: "^8.13.1",
     vite: "npm:@voidzero-dev/vite-plus-core@8.3.8001",
     "vite-plus": toolchainVersions.vitePlus,

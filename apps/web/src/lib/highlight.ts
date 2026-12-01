@@ -1,6 +1,4 @@
 import type { HighlighterCore, ThemedToken } from "shiki/core";
-import { createHighlighterCore } from "shiki/core";
-import { createJavaScriptRegexEngine } from "shiki/engine/javascript";
 
 import type { GeneratedFile } from "@vibestart/core";
 
@@ -64,14 +62,25 @@ const grammarOf = (path: string): Grammar | undefined => {
   return undefined;
 };
 
-let highlighter: Promise<HighlighterCore> | undefined;
+// Imported with the first file shown, so a page without code never downloads Shiki.
+const createHighlighter = async () => {
+  const [{ createHighlighterCore }, { createJavaScriptRegexEngine }] =
+    await Promise.all([
+      import("shiki/core"),
+      import("shiki/engine/javascript"),
+    ]);
 
-const loadHighlighter = async () => {
-  highlighter ??= createHighlighterCore({
+  return await createHighlighterCore({
     engine: createJavaScriptRegexEngine(),
     langs: [],
     themes: [import("shiki/themes/vitesse-light.mjs")],
   });
+};
+
+let highlighter: Promise<HighlighterCore> | undefined;
+
+const loadHighlighter = async () => {
+  highlighter ??= createHighlighter();
   const pending = highlighter;
 
   try {

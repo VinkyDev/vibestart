@@ -164,7 +164,14 @@ const workspaceFiles = (ctx: Context, catalog: Catalog, read: ReadSlot) => {
   });
 
   if (ctx.packageManager === "bun") {
-    return packages;
+    return [
+      ...packages,
+      {
+        // pnpm already waits a day before it installs a new release; Bun installs one the minute it is out.
+        content: "[install]\nminimumReleaseAge = 86400\n",
+        path: "bunfig.toml",
+      },
+    ];
   }
 
   return [

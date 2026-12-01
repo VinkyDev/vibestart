@@ -292,7 +292,7 @@ const execute = async (
 
   await assertCleanWorktree(cwd);
   await approve(values);
-  writePlan(cwd, plan);
+  await writePlan(cwd, plan);
 
   const port =
     plan.manual.length > 0

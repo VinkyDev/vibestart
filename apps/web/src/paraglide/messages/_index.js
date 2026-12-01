@@ -320,6 +320,7 @@ import { getLocale, experimentalStaticLocale } from "../runtime.js"
 /** @typedef {{ query: NonNullable<unknown> }} Search_EmptyInputs */
 /** @typedef {{}} Search_Hint_MoveInputs */
 /** @typedef {{}} Search_Hint_OpenInputs */
+/** @typedef {{}} Search_Load_ErrorInputs */
 /** @typedef {{}} Search_PlaceholderInputs */
 /** @typedef {{}} Search_Placeholder_ShortInputs */
 /** @typedef {{}} Search_SearchingInputs */
@@ -4886,6 +4887,20 @@ export const search_hint_open = /** @type {((inputs?: Search_Hint_OpenInputs, op
 	const locale = experimentalStaticLocale ?? options.locale ?? getLocale()
 	if (locale === "zh") return __zh.search_hint_open(inputs)
 	return __en.search_hint_open(inputs)
+});
+/**
+* | output |
+* | --- |
+* | "Search could not load. Reload the page to try again." |
+*
+* @param {Search_Load_ErrorInputs} inputs
+* @param {{ locale?: "en" | "zh" }} options
+* @returns {LocalizedString}
+*/
+export const search_load_error = /** @type {((inputs?: Search_Load_ErrorInputs, options?: { locale?: "en" | "zh" }) => LocalizedString) & import('../runtime.js').MessageMetadata<Search_Load_ErrorInputs, { locale?: "en" | "zh" }, {}>} */ ((inputs = {}, options = {}) => {
+	const locale = experimentalStaticLocale ?? options.locale ?? getLocale()
+	if (locale === "zh") return __zh.search_load_error(inputs)
+	return __en.search_load_error(inputs)
 });
 /**
 * | output |
