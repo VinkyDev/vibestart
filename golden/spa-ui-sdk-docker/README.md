@@ -37,4 +37,4 @@ The first `vp run test:e2e` needs a browser: `cd apps/web && vp exec playwright 
 docker compose up --build
 ```
 
-This serves the web app on http://localhost:3000. The image is nginx with the files `vp run build` writes to `apps/web/dist`; a path with no file falls back to `index.html`, so client-side routes load directly.
+This serves the web app on http://localhost:3000. The image is nginx with the files `vp run build` writes to `apps/web/dist`; HTML navigation to a client-side route falls back to `index.html`. Missing assets and API paths return 404.

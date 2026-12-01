@@ -68,6 +68,7 @@ export const effectAuthPages = (ctx: Context) => [
     except: [
       "apps/web/src/components/auth-form.tsx",
       "apps/web/src/components/user-menu.tsx",
+      "apps/web/src/routes/login.tsx",
     ],
   }),
   ...templateFiles(ctx, "better-auth/web"),

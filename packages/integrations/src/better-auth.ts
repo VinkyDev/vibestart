@@ -116,11 +116,11 @@ const protectedPage = (ctx: Context) => {
     ? "Put the route under `src/routes/_authenticated/`. The layout sends an anonymous visitor to `/login?redirect=…`."
     : 'The route\'s `beforeLoad` throws `redirect({ to: "/login", search: { redirect: location.href } })` when `context.session` is missing; several such routes share a pathless `_authenticated.tsx` layout that does it once.';
 
-  const layout = `${guard} The session sits on the route context (\`context.session\`), loaded once per navigation in \`__root.tsx\``;
+  const layout = `${guard} The session sits on the route context (\`context.session\`).`;
 
   return ctx.has("spa")
-    ? `${layout} from \`/api/auth/get-session\`. This is an SPA: the page hide is UX, and ${boundary} is the security boundary. Sign-out clears the Query cache.`
-    : `${layout}. The page hide is UX, and ${boundary} is the security boundary.`;
+    ? `${layout} The root route reads \`/api/auth/get-session\` through a Query cache with a 30-second freshness window. Sign-in and sign-up remove the session query before reloading the route. Sign-out clears the Query cache. The page hide is UX, and ${boundary} is the security boundary.`
+    : `${layout} The root route loads it on navigation. The page hide is UX, and ${boundary} is the security boundary.`;
 };
 
 const authorization = (ctx: Context) => {
@@ -149,7 +149,29 @@ const loginTemplate = (ctx: Context) =>
 
 const loginPage = (ctx: Context) => {
   const { path, set } = loginTemplate(ctx);
-  const content = templateContent(ctx, set, path);
+  let content = templateContent(ctx, set, path);
+
+  if (ctx.has("spa")) {
+    const reset = ctx.has("effect")
+      ? "router.options.context.sessionCache.invalidate();"
+      : "router.options.context.queryClient.removeQueries(sessionQuery);";
+
+    content = replaceOnce(
+      content,
+      "    await router.invalidate();",
+      `    ${reset}\n    await router.invalidate();`,
+      path
+    );
+
+    if (!ctx.has("effect")) {
+      content = replaceOnce(
+        content,
+        'import { AuthForm } from "#src/components/auth-form.tsx";',
+        'import { AuthForm } from "#src/components/auth-form.tsx";\nimport { sessionQuery } from "#src/lib/session-query.ts";',
+        path
+      );
+    }
+  }
 
   if (todosExample(ctx.stack)) {
     return file(path, content);
@@ -178,7 +200,7 @@ const appSets = (ctx: Context) => {
     ? [
         `better-auth/tanstack-start-${ctx.has("workers") ? "workers-" : ""}${server}`,
       ]
-    : ["better-auth/spa"];
+    : ["better-auth/spa", "better-auth/spa-query"];
 };
 
 const webSets = (ctx: Context) => [
@@ -212,7 +234,7 @@ const webFiles = (ctx: Context) => {
   }
 
   if (ctx.has("effect")) {
-    return effectAuthPages(ctx);
+    return [...effectAuthPages(ctx), loginPage(ctx)];
   }
 
   const login = loginTemplate(ctx);

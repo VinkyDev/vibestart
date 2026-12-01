@@ -73,7 +73,7 @@ export default defineConfig({
     projects: [
       {
         test: {
-          include: ["packages/*/src/**/*.test.ts"],
+          include: ["apps/web/src/**/*.test.ts", "packages/*/src/**/*.test.ts"],
           name: "unit",
         },
       },

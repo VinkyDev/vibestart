@@ -39,7 +39,7 @@ const initials = (name: string) =>
 export const UserMenu = () => {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const { session } = useRouteContext({ from: "__root__" });
+  const { session, sessionCache } = useRouteContext({ from: "__root__" });
   const pathname = useLocation({ select: (location) => location.pathname });
 
   const signOut = async () => {
@@ -52,6 +52,7 @@ export const UserMenu = () => {
         return;
       }
 
+      sessionCache.invalidate();
       await router.invalidate();
       await router.navigate({ to: "/" });
     } catch {

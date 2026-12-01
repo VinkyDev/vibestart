@@ -84,7 +84,7 @@ release. Add a tool name to select part of the graph. For example, run
 | `/api/auth/*`   | Better Auth (`src/routes/api/auth/$.ts`)                         |
 | everything else | Server-rendered React routes                                     |
 
-A route `loader` or component calls `api.*` from `src/lib/api.ts`. During SSR that client calls the router in-process with the request's cookies; in the browser it posts to `/rpc`. Loader data is dehydrated into the Query cache, so the browser does not refetch it.
+A route `loader` or component calls `api.*` from `src/lib/api.ts`. During SSR that client calls the router in-process with the request's cookies; in the browser it posts to `/rpc`. Loader data is dehydrated into the Query cache. The browser reuses it during hydration while it is fresh (60 seconds by default).
 
 ## Conventions
 
@@ -93,7 +93,7 @@ A route `loader` or component calls `api.*` from `src/lib/api.ts`. During SSR th
 - **Procedure.** Add it on a router in `packages/api/src/routers/` and register that router in `packages/api/src/index.ts`. Validate input with Zod, read the database from `context.db`, and throw `ORPCError` for an expected failure. The web client takes the new type with no codegen step.
 - **Schema.** Add or edit a table in `packages/db/src/schema/`, register a new table in `src/relations.ts`, and back each invariant with a constraint (`check`, `unique`, foreign keys) as well as Zod. Run `vp run db:generate` and commit the new folder under `src/migrations/`. A committed migration stays as generated. The Better Auth tables in `schema/auth.ts` match the fields Better Auth expects; read its docs before adding a plugin.
 - **Authorization.** A procedure that reads or writes user data is a `protectedProcedure` and scopes every query by `context.session.user.id`. Someone else's row is `NOT_FOUND`, which does not reveal that the id exists. Each new protected procedure gets an integration test as an anonymous caller and as another user.
-- **Protected page.** Put the route under `src/routes/_authenticated/`. The layout sends an anonymous visitor to `/login?redirect=…`. The session sits on the route context (`context.session`), loaded once per navigation in `__root.tsx`. The page hide is UX, and the procedure is the security boundary.
+- **Protected page.** Put the route under `src/routes/_authenticated/`. The layout sends an anonymous visitor to `/login?redirect=…`. The session sits on the route context (`context.session`). The root route loads it on navigation. The page hide is UX, and the procedure is the security boundary.
 - **Proxy.** Better Auth rate-limits by client IP. Behind a reverse proxy, set `advanced.ipAddress` in `packages/auth` to the header that proxy sets. With no proxy, leave forwarding headers untrusted.
 - **UI.** From `packages/ui`, run `pnpm dlx shadcn@latest add <component>` (Bun: `bunx --bun shadcn@latest add <component>`) and import `@my-app/ui/components/<name>`. Files in `packages/ui/src/components` and `packages/ui/src/hooks` are vendored shadcn and are not linted. App code is checked by `@shadcn/lint`: style a component through its variants, and use `className` on it only for layout.
 - **Generated.** `routeTree.gen.ts` and `packages/db/src/migrations/**` are tool output. Leave them unchanged.

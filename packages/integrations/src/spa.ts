@@ -22,6 +22,7 @@ import {
   readmeLayers,
   readmeOpen,
   readmeTagline,
+  unitTestSources,
 } from "#/vite-plus/slots.ts";
 import { homePage } from "#/web-pages.ts";
 
@@ -134,6 +135,7 @@ export const spa = defineIntegration({
     return [
       viteConfig(ctx),
       webPackage(ctx),
+      contribute(unitTestSources, "apps/web/src"),
       contribute(stackHeadline, { name: "React", role: "Frontend" }),
       ...(ctx.has("effect")
         ? effectSpa(ctx)

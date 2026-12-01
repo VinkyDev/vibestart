@@ -99,6 +99,7 @@ export default defineConfig({
       {
         test: {
           include: [
+            "apps/web/src/**/*.test.ts",
             "apps/server/src/**/*.test.ts",
             "apps/desktop/src/**/*.test.ts",
             "packages/*/src/**/*.test.ts",

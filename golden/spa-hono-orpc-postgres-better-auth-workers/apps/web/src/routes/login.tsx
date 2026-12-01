@@ -1,6 +1,7 @@
 import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
 
 import { AuthForm } from "#src/components/auth-form.tsx";
+import { sessionQuery } from "#src/lib/session-query.ts";
 
 // Browsers normalize backslashes and strip tabs/newlines before resolving URLs.
 const sameOriginPath = /^\/(?!\/)[^\\\t\r\n]*$/u;
@@ -22,6 +23,7 @@ const LoginPage = () => {
   const search = Route.useSearch();
 
   const handleSuccess = async () => {
+    router.options.context.queryClient.removeQueries(sessionQuery);
     await router.invalidate();
     await router.navigate({ href: search.redirect ?? "/todos" });
   };
