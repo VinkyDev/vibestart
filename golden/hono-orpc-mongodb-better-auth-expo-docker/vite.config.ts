@@ -42,6 +42,13 @@ export default defineConfig({
         rules: { "node/callback-return": "off" },
       },
       {
+        // Mongoose types SchemaTypeOptions as a class rather than an interface, so schema field definitions are object literals.
+        files: ["packages/db/src/schema/**/*.ts"],
+        rules: {
+          "typescript/no-unsafe-class-instance-assignment": "off",
+        },
+      },
+      {
         files: ["apps/mobile/**"],
         rules: {
           "react/style-prop-object": ["error", { allow: ["StatusBar"] }],

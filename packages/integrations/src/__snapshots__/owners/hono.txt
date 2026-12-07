@@ -11159,8 +11159,6 @@ export const env = createEnv({
 #   tanstack-start-hono-ui-sdk-bun-docker-e2e
 #   tanstack-start-hono-ui-sdk-expo-bun-docker
 #   tanstack-start-hono-ui-sdk-expo-bun-docker-e2e
-import { once } from "node:events";
-
 import { serve } from "bun";
 
 import { app } from "#src/app.ts";
@@ -11171,9 +11169,24 @@ const { port } = server;
 
 console.log(`Server listening on http://localhost:${port}`);
 
-await Promise.race([once(process, "SIGINT"), once(process, "SIGTERM")]);
+const { promise: stopped, resolve } = Promise.withResolvers<undefined>();
 
-await server.stop();
+const onSignal = () => {
+  resolve(undefined);
+};
+
+process.on("SIGINT", onSignal);
+
+process.on("SIGTERM", onSignal);
+
+try {
+  await stopped;
+
+  await server.stop();
+} finally {
+  process.off("SIGINT", onSignal);
+  process.off("SIGTERM", onSignal);
+}
 
 # apps/server/src/index.ts · 54 stacks
 #   hono-docker
@@ -11241,11 +11254,26 @@ const server = serve({ fetch: app.fetch, port: env.PORT }, ({ port }) => {
   console.log(`Server listening on http://localhost:${port}`);
 });
 
-await Promise.race([once(process, "SIGINT"), once(process, "SIGTERM")]);
+const { promise: stopped, resolve } = Promise.withResolvers<undefined>();
 
-server.close();
+const onSignal = () => {
+  resolve(undefined);
+};
 
-await once(server, "close");
+process.on("SIGINT", onSignal);
+
+process.on("SIGTERM", onSignal);
+
+try {
+  await stopped;
+
+  server.close();
+
+  await once(server, "close");
+} finally {
+  process.off("SIGINT", onSignal);
+  process.off("SIGTERM", onSignal);
+}
 
 # apps/server/src/index.ts · 108 stacks
 #   hono-mongodb-better-auth-bun-docker
@@ -11356,8 +11384,6 @@ await once(server, "close");
 #   tanstack-start-hono-orpc-mongodb-ui-sdk-bun-docker-e2e
 #   tanstack-start-hono-orpc-mongodb-ui-sdk-expo-bun-docker
 #   tanstack-start-hono-orpc-mongodb-ui-sdk-expo-bun-docker-e2e
-import { once } from "node:events";
-
 import { serve } from "bun";
 
 import { app } from "#src/app.ts";
@@ -11369,11 +11395,26 @@ const { port } = server;
 
 console.log(`Server listening on http://localhost:${port}`);
 
-await Promise.race([once(process, "SIGINT"), once(process, "SIGTERM")]);
+const { promise: stopped, resolve } = Promise.withResolvers<undefined>();
 
-await server.stop();
+const onSignal = () => {
+  resolve(undefined);
+};
 
-await db.connection.close();
+process.on("SIGINT", onSignal);
+
+process.on("SIGTERM", onSignal);
+
+try {
+  await stopped;
+
+  await server.stop();
+
+  await db.connection.close();
+} finally {
+  process.off("SIGINT", onSignal);
+  process.off("SIGTERM", onSignal);
+}
 
 # apps/server/src/index.ts · 108 stacks
 #   hono-mongodb-better-auth-docker
@@ -11496,13 +11537,28 @@ const server = serve({ fetch: app.fetch, port: env.PORT }, ({ port }) => {
   console.log(`Server listening on http://localhost:${port}`);
 });
 
-await Promise.race([once(process, "SIGINT"), once(process, "SIGTERM")]);
+const { promise: stopped, resolve } = Promise.withResolvers<undefined>();
 
-server.close();
+const onSignal = () => {
+  resolve(undefined);
+};
 
-await once(server, "close");
+process.on("SIGINT", onSignal);
 
-await db.connection.close();
+process.on("SIGTERM", onSignal);
+
+try {
+  await stopped;
+
+  server.close();
+
+  await once(server, "close");
+
+  await db.connection.close();
+} finally {
+  process.off("SIGINT", onSignal);
+  process.off("SIGTERM", onSignal);
+}
 
 # apps/server/src/index.ts · 108 stacks
 #   hono-mysql-better-auth-bun-docker
@@ -11613,8 +11669,6 @@ await db.connection.close();
 #   tanstack-start-hono-orpc-mysql-ui-sdk-bun-docker-e2e
 #   tanstack-start-hono-orpc-mysql-ui-sdk-expo-bun-docker
 #   tanstack-start-hono-orpc-mysql-ui-sdk-expo-bun-docker-e2e
-import { once } from "node:events";
-
 import { serve } from "bun";
 
 import { app } from "#src/app.ts";
@@ -11626,11 +11680,26 @@ const { port } = server;
 
 console.log(`Server listening on http://localhost:${port}`);
 
-await Promise.race([once(process, "SIGINT"), once(process, "SIGTERM")]);
+const { promise: stopped, resolve } = Promise.withResolvers<undefined>();
 
-await server.stop();
+const onSignal = () => {
+  resolve(undefined);
+};
 
-await db.$client.promise().end();
+process.on("SIGINT", onSignal);
+
+process.on("SIGTERM", onSignal);
+
+try {
+  await stopped;
+
+  await server.stop();
+
+  await db.$client.promise().end();
+} finally {
+  process.off("SIGINT", onSignal);
+  process.off("SIGTERM", onSignal);
+}
 
 # apps/server/src/index.ts · 108 stacks
 #   hono-mysql-better-auth-docker
@@ -11753,13 +11822,28 @@ const server = serve({ fetch: app.fetch, port: env.PORT }, ({ port }) => {
   console.log(`Server listening on http://localhost:${port}`);
 });
 
-await Promise.race([once(process, "SIGINT"), once(process, "SIGTERM")]);
+const { promise: stopped, resolve } = Promise.withResolvers<undefined>();
 
-server.close();
+const onSignal = () => {
+  resolve(undefined);
+};
 
-await once(server, "close");
+process.on("SIGINT", onSignal);
 
-await db.$client.promise().end();
+process.on("SIGTERM", onSignal);
+
+try {
+  await stopped;
+
+  server.close();
+
+  await once(server, "close");
+
+  await db.$client.promise().end();
+} finally {
+  process.off("SIGINT", onSignal);
+  process.off("SIGTERM", onSignal);
+}
 
 # apps/server/src/index.ts · 216 stacks
 #   hono-mysql-prisma-better-auth-bun-docker
@@ -11978,8 +12062,6 @@ await db.$client.promise().end();
 #   tanstack-start-hono-postgres-prisma-ui-sdk-bun-docker-e2e
 #   tanstack-start-hono-postgres-prisma-ui-sdk-expo-bun-docker
 #   tanstack-start-hono-postgres-prisma-ui-sdk-expo-bun-docker-e2e
-import { once } from "node:events";
-
 import { serve } from "bun";
 
 import { app } from "#src/app.ts";
@@ -11991,11 +12073,26 @@ const { port } = server;
 
 console.log(`Server listening on http://localhost:${port}`);
 
-await Promise.race([once(process, "SIGINT"), once(process, "SIGTERM")]);
+const { promise: stopped, resolve } = Promise.withResolvers<undefined>();
 
-await server.stop();
+const onSignal = () => {
+  resolve(undefined);
+};
 
-await db.$disconnect();
+process.on("SIGINT", onSignal);
+
+process.on("SIGTERM", onSignal);
+
+try {
+  await stopped;
+
+  await server.stop();
+
+  await db.$disconnect();
+} finally {
+  process.off("SIGINT", onSignal);
+  process.off("SIGTERM", onSignal);
+}
 
 # apps/server/src/index.ts · 216 stacks
 #   hono-mysql-prisma-better-auth-docker
@@ -12226,13 +12323,28 @@ const server = serve({ fetch: app.fetch, port: env.PORT }, ({ port }) => {
   console.log(`Server listening on http://localhost:${port}`);
 });
 
-await Promise.race([once(process, "SIGINT"), once(process, "SIGTERM")]);
+const { promise: stopped, resolve } = Promise.withResolvers<undefined>();
 
-server.close();
+const onSignal = () => {
+  resolve(undefined);
+};
 
-await once(server, "close");
+process.on("SIGINT", onSignal);
 
-await db.$disconnect();
+process.on("SIGTERM", onSignal);
+
+try {
+  await stopped;
+
+  server.close();
+
+  await once(server, "close");
+
+  await db.$disconnect();
+} finally {
+  process.off("SIGINT", onSignal);
+  process.off("SIGTERM", onSignal);
+}
 
 # apps/server/src/index.ts · 108 stacks
 #   hono-openapi-postgres-better-auth-bun-docker
@@ -12343,8 +12455,6 @@ await db.$disconnect();
 #   tanstack-start-hono-postgres-ui-sdk-bun-docker-e2e
 #   tanstack-start-hono-postgres-ui-sdk-expo-bun-docker
 #   tanstack-start-hono-postgres-ui-sdk-expo-bun-docker-e2e
-import { once } from "node:events";
-
 import { serve } from "bun";
 
 import { app } from "#src/app.ts";
@@ -12356,11 +12466,26 @@ const { port } = server;
 
 console.log(`Server listening on http://localhost:${port}`);
 
-await Promise.race([once(process, "SIGINT"), once(process, "SIGTERM")]);
+const { promise: stopped, resolve } = Promise.withResolvers<undefined>();
 
-await server.stop();
+const onSignal = () => {
+  resolve(undefined);
+};
 
-await db.$client.end();
+process.on("SIGINT", onSignal);
+
+process.on("SIGTERM", onSignal);
+
+try {
+  await stopped;
+
+  await server.stop();
+
+  await db.$client.end();
+} finally {
+  process.off("SIGINT", onSignal);
+  process.off("SIGTERM", onSignal);
+}
 
 # apps/server/src/index.ts · 108 stacks
 #   hono-openapi-postgres-better-auth-docker
@@ -12483,13 +12608,28 @@ const server = serve({ fetch: app.fetch, port: env.PORT }, ({ port }) => {
   console.log(`Server listening on http://localhost:${port}`);
 });
 
-await Promise.race([once(process, "SIGINT"), once(process, "SIGTERM")]);
+const { promise: stopped, resolve } = Promise.withResolvers<undefined>();
 
-server.close();
+const onSignal = () => {
+  resolve(undefined);
+};
 
-await once(server, "close");
+process.on("SIGINT", onSignal);
 
-await db.$client.end();
+process.on("SIGTERM", onSignal);
+
+try {
+  await stopped;
+
+  server.close();
+
+  await once(server, "close");
+
+  await db.$client.end();
+} finally {
+  process.off("SIGINT", onSignal);
+  process.off("SIGTERM", onSignal);
+}
 
 # apps/server/src/index.ts · 108 stacks
 #   hono-openapi-sqlite-better-auth-bun-docker
@@ -12600,8 +12740,6 @@ await db.$client.end();
 #   tanstack-start-hono-sqlite-ui-sdk-bun-docker-e2e
 #   tanstack-start-hono-sqlite-ui-sdk-expo-bun-docker
 #   tanstack-start-hono-sqlite-ui-sdk-expo-bun-docker-e2e
-import { once } from "node:events";
-
 import { serve } from "bun";
 
 import { app } from "#src/app.ts";
@@ -12613,11 +12751,26 @@ const { port } = server;
 
 console.log(`Server listening on http://localhost:${port}`);
 
-await Promise.race([once(process, "SIGINT"), once(process, "SIGTERM")]);
+const { promise: stopped, resolve } = Promise.withResolvers<undefined>();
 
-await server.stop();
+const onSignal = () => {
+  resolve(undefined);
+};
 
-db.$client.close();
+process.on("SIGINT", onSignal);
+
+process.on("SIGTERM", onSignal);
+
+try {
+  await stopped;
+
+  await server.stop();
+
+  db.$client.close();
+} finally {
+  process.off("SIGINT", onSignal);
+  process.off("SIGTERM", onSignal);
+}
 
 # apps/server/src/index.ts · 108 stacks
 #   hono-openapi-sqlite-better-auth-docker
@@ -12740,13 +12893,28 @@ const server = serve({ fetch: app.fetch, port: env.PORT }, ({ port }) => {
   console.log(`Server listening on http://localhost:${port}`);
 });
 
-await Promise.race([once(process, "SIGINT"), once(process, "SIGTERM")]);
+const { promise: stopped, resolve } = Promise.withResolvers<undefined>();
 
-server.close();
+const onSignal = () => {
+  resolve(undefined);
+};
 
-await once(server, "close");
+process.on("SIGINT", onSignal);
 
-db.$client.close();
+process.on("SIGTERM", onSignal);
+
+try {
+  await stopped;
+
+  server.close();
+
+  await once(server, "close");
+
+  db.$client.close();
+} finally {
+  process.off("SIGINT", onSignal);
+  process.off("SIGTERM", onSignal);
+}
 
 # apps/server/src/index.ts · 144 stacks
 #   solid-spa-hono-mongodb-better-auth-ui-sdk-bun-docker
@@ -12893,7 +13061,6 @@ db.$client.close();
 #   spa-hono-orpc-mongodb-ui-sdk-electron-expo-bun-docker-e2e
 #   spa-hono-orpc-mongodb-ui-sdk-expo-bun-docker
 #   spa-hono-orpc-mongodb-ui-sdk-expo-bun-docker-e2e
-import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -12925,11 +13092,26 @@ const { port } = server;
 
 console.log(`Server listening on http://localhost:${port}`);
 
-await Promise.race([once(process, "SIGINT"), once(process, "SIGTERM")]);
+const { promise: stopped, resolve } = Promise.withResolvers<undefined>();
 
-await server.stop();
+const onSignal = () => {
+  resolve(undefined);
+};
 
-await db.connection.close();
+process.on("SIGINT", onSignal);
+
+process.on("SIGTERM", onSignal);
+
+try {
+  await stopped;
+
+  await server.stop();
+
+  await db.connection.close();
+} finally {
+  process.off("SIGINT", onSignal);
+  process.off("SIGTERM", onSignal);
+}
 
 # apps/server/src/index.ts · 144 stacks
 #   solid-spa-hono-mongodb-better-auth-ui-sdk-docker
@@ -13107,13 +13289,28 @@ const server = serve({ fetch: app.fetch, port: env.PORT }, ({ port }) => {
   console.log(`Server listening on http://localhost:${port}`);
 });
 
-await Promise.race([once(process, "SIGINT"), once(process, "SIGTERM")]);
+const { promise: stopped, resolve } = Promise.withResolvers<undefined>();
 
-server.close();
+const onSignal = () => {
+  resolve(undefined);
+};
 
-await once(server, "close");
+process.on("SIGINT", onSignal);
 
-await db.connection.close();
+process.on("SIGTERM", onSignal);
+
+try {
+  await stopped;
+
+  server.close();
+
+  await once(server, "close");
+
+  await db.connection.close();
+} finally {
+  process.off("SIGINT", onSignal);
+  process.off("SIGTERM", onSignal);
+}
 
 # apps/server/src/index.ts · 144 stacks
 #   solid-spa-hono-mysql-better-auth-ui-sdk-bun-docker
@@ -13260,7 +13457,6 @@ await db.connection.close();
 #   spa-hono-orpc-mysql-ui-sdk-electron-expo-bun-docker-e2e
 #   spa-hono-orpc-mysql-ui-sdk-expo-bun-docker
 #   spa-hono-orpc-mysql-ui-sdk-expo-bun-docker-e2e
-import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -13292,11 +13488,26 @@ const { port } = server;
 
 console.log(`Server listening on http://localhost:${port}`);
 
-await Promise.race([once(process, "SIGINT"), once(process, "SIGTERM")]);
+const { promise: stopped, resolve } = Promise.withResolvers<undefined>();
 
-await server.stop();
+const onSignal = () => {
+  resolve(undefined);
+};
 
-await db.$client.promise().end();
+process.on("SIGINT", onSignal);
+
+process.on("SIGTERM", onSignal);
+
+try {
+  await stopped;
+
+  await server.stop();
+
+  await db.$client.promise().end();
+} finally {
+  process.off("SIGINT", onSignal);
+  process.off("SIGTERM", onSignal);
+}
 
 # apps/server/src/index.ts · 144 stacks
 #   solid-spa-hono-mysql-better-auth-ui-sdk-docker
@@ -13474,13 +13685,28 @@ const server = serve({ fetch: app.fetch, port: env.PORT }, ({ port }) => {
   console.log(`Server listening on http://localhost:${port}`);
 });
 
-await Promise.race([once(process, "SIGINT"), once(process, "SIGTERM")]);
+const { promise: stopped, resolve } = Promise.withResolvers<undefined>();
 
-server.close();
+const onSignal = () => {
+  resolve(undefined);
+};
 
-await once(server, "close");
+process.on("SIGINT", onSignal);
 
-await db.$client.promise().end();
+process.on("SIGTERM", onSignal);
+
+try {
+  await stopped;
+
+  server.close();
+
+  await once(server, "close");
+
+  await db.$client.promise().end();
+} finally {
+  process.off("SIGINT", onSignal);
+  process.off("SIGTERM", onSignal);
+}
 
 # apps/server/src/index.ts · 288 stacks
 #   solid-spa-hono-mysql-prisma-better-auth-ui-sdk-bun-docker
@@ -13771,7 +13997,6 @@ await db.$client.promise().end();
 #   spa-hono-postgres-prisma-ui-sdk-electron-expo-bun-docker-e2e
 #   spa-hono-postgres-prisma-ui-sdk-expo-bun-docker
 #   spa-hono-postgres-prisma-ui-sdk-expo-bun-docker-e2e
-import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -13803,11 +14028,26 @@ const { port } = server;
 
 console.log(`Server listening on http://localhost:${port}`);
 
-await Promise.race([once(process, "SIGINT"), once(process, "SIGTERM")]);
+const { promise: stopped, resolve } = Promise.withResolvers<undefined>();
 
-await server.stop();
+const onSignal = () => {
+  resolve(undefined);
+};
 
-await db.$disconnect();
+process.on("SIGINT", onSignal);
+
+process.on("SIGTERM", onSignal);
+
+try {
+  await stopped;
+
+  await server.stop();
+
+  await db.$disconnect();
+} finally {
+  process.off("SIGINT", onSignal);
+  process.off("SIGTERM", onSignal);
+}
 
 # apps/server/src/index.ts · 288 stacks
 #   solid-spa-hono-mysql-prisma-better-auth-ui-sdk-docker
@@ -14129,13 +14369,28 @@ const server = serve({ fetch: app.fetch, port: env.PORT }, ({ port }) => {
   console.log(`Server listening on http://localhost:${port}`);
 });
 
-await Promise.race([once(process, "SIGINT"), once(process, "SIGTERM")]);
+const { promise: stopped, resolve } = Promise.withResolvers<undefined>();
 
-server.close();
+const onSignal = () => {
+  resolve(undefined);
+};
 
-await once(server, "close");
+process.on("SIGINT", onSignal);
 
-await db.$disconnect();
+process.on("SIGTERM", onSignal);
+
+try {
+  await stopped;
+
+  server.close();
+
+  await once(server, "close");
+
+  await db.$disconnect();
+} finally {
+  process.off("SIGINT", onSignal);
+  process.off("SIGTERM", onSignal);
+}
 
 # apps/server/src/index.ts · 144 stacks
 #   solid-spa-hono-openapi-postgres-better-auth-ui-sdk-bun-docker
@@ -14282,7 +14537,6 @@ await db.$disconnect();
 #   spa-hono-postgres-ui-sdk-electron-expo-bun-docker-e2e
 #   spa-hono-postgres-ui-sdk-expo-bun-docker
 #   spa-hono-postgres-ui-sdk-expo-bun-docker-e2e
-import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -14314,11 +14568,26 @@ const { port } = server;
 
 console.log(`Server listening on http://localhost:${port}`);
 
-await Promise.race([once(process, "SIGINT"), once(process, "SIGTERM")]);
+const { promise: stopped, resolve } = Promise.withResolvers<undefined>();
 
-await server.stop();
+const onSignal = () => {
+  resolve(undefined);
+};
 
-await db.$client.end();
+process.on("SIGINT", onSignal);
+
+process.on("SIGTERM", onSignal);
+
+try {
+  await stopped;
+
+  await server.stop();
+
+  await db.$client.end();
+} finally {
+  process.off("SIGINT", onSignal);
+  process.off("SIGTERM", onSignal);
+}
 
 # apps/server/src/index.ts · 144 stacks
 #   solid-spa-hono-openapi-postgres-better-auth-ui-sdk-docker
@@ -14496,13 +14765,28 @@ const server = serve({ fetch: app.fetch, port: env.PORT }, ({ port }) => {
   console.log(`Server listening on http://localhost:${port}`);
 });
 
-await Promise.race([once(process, "SIGINT"), once(process, "SIGTERM")]);
+const { promise: stopped, resolve } = Promise.withResolvers<undefined>();
 
-server.close();
+const onSignal = () => {
+  resolve(undefined);
+};
 
-await once(server, "close");
+process.on("SIGINT", onSignal);
 
-await db.$client.end();
+process.on("SIGTERM", onSignal);
+
+try {
+  await stopped;
+
+  server.close();
+
+  await once(server, "close");
+
+  await db.$client.end();
+} finally {
+  process.off("SIGINT", onSignal);
+  process.off("SIGTERM", onSignal);
+}
 
 # apps/server/src/index.ts · 144 stacks
 #   solid-spa-hono-openapi-sqlite-better-auth-ui-sdk-bun-docker
@@ -14649,7 +14933,6 @@ await db.$client.end();
 #   spa-hono-sqlite-ui-sdk-electron-expo-bun-docker-e2e
 #   spa-hono-sqlite-ui-sdk-expo-bun-docker
 #   spa-hono-sqlite-ui-sdk-expo-bun-docker-e2e
-import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -14681,11 +14964,26 @@ const { port } = server;
 
 console.log(`Server listening on http://localhost:${port}`);
 
-await Promise.race([once(process, "SIGINT"), once(process, "SIGTERM")]);
+const { promise: stopped, resolve } = Promise.withResolvers<undefined>();
 
-await server.stop();
+const onSignal = () => {
+  resolve(undefined);
+};
 
-db.$client.close();
+process.on("SIGINT", onSignal);
+
+process.on("SIGTERM", onSignal);
+
+try {
+  await stopped;
+
+  await server.stop();
+
+  db.$client.close();
+} finally {
+  process.off("SIGINT", onSignal);
+  process.off("SIGTERM", onSignal);
+}
 
 # apps/server/src/index.ts · 144 stacks
 #   solid-spa-hono-openapi-sqlite-better-auth-ui-sdk-docker
@@ -14863,13 +15161,28 @@ const server = serve({ fetch: app.fetch, port: env.PORT }, ({ port }) => {
   console.log(`Server listening on http://localhost:${port}`);
 });
 
-await Promise.race([once(process, "SIGINT"), once(process, "SIGTERM")]);
+const { promise: stopped, resolve } = Promise.withResolvers<undefined>();
 
-server.close();
+const onSignal = () => {
+  resolve(undefined);
+};
 
-await once(server, "close");
+process.on("SIGINT", onSignal);
 
-db.$client.close();
+process.on("SIGTERM", onSignal);
+
+try {
+  await stopped;
+
+  server.close();
+
+  await once(server, "close");
+
+  db.$client.close();
+} finally {
+  process.off("SIGINT", onSignal);
+  process.off("SIGTERM", onSignal);
+}
 
 # apps/server/src/index.ts · 72 stacks
 #   solid-spa-hono-openapi-ui-sdk-bun-docker
@@ -14944,7 +15257,6 @@ db.$client.close();
 #   spa-hono-ui-sdk-electron-expo-bun-docker-e2e
 #   spa-hono-ui-sdk-expo-bun-docker
 #   spa-hono-ui-sdk-expo-bun-docker-e2e
-import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -14975,9 +15287,24 @@ const { port } = server;
 
 console.log(`Server listening on http://localhost:${port}`);
 
-await Promise.race([once(process, "SIGINT"), once(process, "SIGTERM")]);
+const { promise: stopped, resolve } = Promise.withResolvers<undefined>();
 
-await server.stop();
+const onSignal = () => {
+  resolve(undefined);
+};
+
+process.on("SIGINT", onSignal);
+
+process.on("SIGTERM", onSignal);
+
+try {
+  await stopped;
+
+  await server.stop();
+} finally {
+  process.off("SIGINT", onSignal);
+  process.off("SIGTERM", onSignal);
+}
 
 # apps/server/src/index.ts · 72 stacks
 #   solid-spa-hono-openapi-ui-sdk-docker
@@ -15082,11 +15409,26 @@ const server = serve({ fetch: app.fetch, port: env.PORT }, ({ port }) => {
   console.log(`Server listening on http://localhost:${port}`);
 });
 
-await Promise.race([once(process, "SIGINT"), once(process, "SIGTERM")]);
+const { promise: stopped, resolve } = Promise.withResolvers<undefined>();
 
-server.close();
+const onSignal = () => {
+  resolve(undefined);
+};
 
-await once(server, "close");
+process.on("SIGINT", onSignal);
+
+process.on("SIGTERM", onSignal);
+
+try {
+  await stopped;
+
+  server.close();
+
+  await once(server, "close");
+} finally {
+  process.off("SIGINT", onSignal);
+  process.off("SIGTERM", onSignal);
+}
 
 # apps/server/src/node-env.ts · 288 stacks
 #   solid-spa-hono-mysql-better-auth-ui-sdk-electron-expo-workers

@@ -1,10 +1,12 @@
+import type { IncomingMessage, ServerResponse } from "node:http";
+
 import type { Connect, Plugin } from "vite-plus";
 
-export const handleRequestError: Connect.ErrorHandleFunction = (
-  error,
-  request,
-  response,
-  next
+export const handleRequestError = (
+  error: Error,
+  request: IncomingMessage,
+  response: ServerResponse,
+  next: Connect.NextFunction
 ) => {
   if (
     (request.destroyed && !request.complete) ||

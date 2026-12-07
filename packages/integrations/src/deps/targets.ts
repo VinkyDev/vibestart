@@ -2,6 +2,7 @@ import type { ReleaseType } from "semver";
 import {
   diff,
   gt,
+  lte,
   major,
   maxSatisfying,
   minVersion,
@@ -13,8 +14,12 @@ import {
 
 import type { Pin } from "#/deps/pins.ts";
 
+/** Matches pnpm's default and generated `bunfig.toml` (`minimumReleaseAge = 86400`). */
+const releaseAgeMs = 86_400_000;
+
 export interface Packument {
   readonly distTags: Readonly<Record<string, string>>;
+  readonly time: Readonly<Record<string, string>>;
   readonly versions: Readonly<
     Record<
       string,
@@ -28,6 +33,12 @@ export interface Packument {
     >
   >;
 }
+
+const isMature = (packument: Packument, version: string, cutoff: number) => {
+  const published = packument.time[version];
+
+  return published !== undefined && Date.parse(published) <= cutoff;
+};
 
 export interface Releases {
   readonly packument: (name: string) => Packument;
@@ -77,7 +88,11 @@ const split = (range: string) => {
 interface Follower {
   readonly source: string;
   readonly rule: Rule;
-  readonly version: (source: string, releases: Releases) => string | undefined;
+  readonly version: (
+    source: string,
+    releases: Releases,
+    cutoff: number
+  ) => string | undefined;
 }
 
 const vitePlusVersion = (name: string): Follower => ({
@@ -98,11 +113,18 @@ const followers: ReadonlyMap<string, Follower> = new Map([
     {
       rule: "Node.js major",
       source: "node",
-      version: (node, releases) =>
-        maxSatisfying(
-          Object.keys(releases.packument("@types/node").versions),
-          `${major(node)}.x`
-        ) ?? undefined,
+      version: (node, releases, cutoff) => {
+        const packument = releases.packument("@types/node");
+
+        return (
+          maxSatisfying(
+            Object.keys(packument.versions).filter((candidate) =>
+              isMature(packument, candidate, cutoff)
+            ),
+            `${major(node)}.x`
+          ) ?? undefined
+        );
+      },
     },
   ],
   [
@@ -131,20 +153,25 @@ const followers: ReadonlyMap<string, Follower> = new Map([
     {
       rule: "vite-plus",
       source: "vite-plus",
-      version: (vitePlus, releases) => {
-        const oxlint = vitePlusVersion("oxlint").version(vitePlus, releases);
+      version: (vitePlus, releases, cutoff) => {
+        const oxlint = vitePlusVersion("oxlint").version(
+          vitePlus,
+          releases,
+          cutoff
+        );
 
-        const compatible = Object.entries(
-          releases.packument("ultracite").versions
-        )
-          .filter(([, { deprecated, peerDependencies }]) => {
+        const packument = releases.packument("ultracite");
+
+        const compatible = Object.entries(packument.versions)
+          .filter(([candidate, { deprecated, peerDependencies }]) => {
             const range = peerDependencies?.oxlint;
 
             return (
               deprecated === undefined &&
               oxlint !== undefined &&
               range !== undefined &&
-              satisfies(oxlint, range)
+              satisfies(oxlint, range) &&
+              isMature(packument, candidate, cutoff)
             );
           })
           .map(([version]) => version);
@@ -163,14 +190,44 @@ const channelOf = (version: string) =>
     ?.join(".")
     .replaceAll(/(?<=^|\.)\d+(?=\.|$)/gu, "#");
 
-const newest = (version: string, packument: Packument) => {
+const newestStable = (
+  version: string,
+  packument: Packument,
+  cutoff: number
+) => {
   const { latest } = packument.distTags;
 
-  const stable =
-    latest !== undefined && prerelease(latest) === null && gt(latest, version)
-      ? latest
-      : undefined;
+  if (
+    latest !== undefined &&
+    prerelease(latest) === null &&
+    gt(latest, version) &&
+    packument.versions[latest]?.deprecated === undefined &&
+    isMature(packument, latest, cutoff)
+  ) {
+    return latest;
+  }
 
+  return latest === undefined ||
+    prerelease(latest) !== null ||
+    !gt(latest, version)
+    ? undefined
+    : Object.entries(packument.versions)
+        .filter(
+          ([candidate, { deprecated }]) =>
+            deprecated === undefined &&
+            valid(candidate) !== null &&
+            prerelease(candidate) === null &&
+            gt(candidate, version) &&
+            lte(candidate, latest) &&
+            isMature(packument, candidate, cutoff)
+        )
+        .map(([candidate]) => candidate)
+        .toSorted(rcompare)[0];
+};
+
+const newest = (version: string, packument: Packument, cutoff: number) => {
+  const { latest } = packument.distTags;
+  const stable = newestStable(version, packument, cutoff);
   const channel = channelOf(version);
 
   if (channel === undefined && latest !== undefined && gt(version, latest)) {
@@ -181,7 +238,8 @@ const newest = (version: string, packument: Packument) => {
         (tag) =>
           valid(tag) !== null &&
           prerelease(tag) === null &&
-          major(tag) === major(version)
+          major(tag) === major(version) &&
+          isMature(packument, tag, cutoff)
       ),
     ].toSorted(rcompare);
 
@@ -192,9 +250,15 @@ const newest = (version: string, packument: Packument) => {
     return { rule: "latest" as const, version: stable ?? version };
   }
 
-  const onChannel = Object.keys(packument.versions).filter(
-    (candidate) => valid(candidate) !== null && channelOf(candidate) === channel
-  );
+  const onChannel = Object.entries(packument.versions)
+    .filter(
+      ([candidate, { deprecated }]) =>
+        deprecated === undefined &&
+        valid(candidate) !== null &&
+        channelOf(candidate) === channel &&
+        isMature(packument, candidate, cutoff)
+    )
+    .map(([candidate]) => candidate);
 
   const [top = version] = [
     version,
@@ -218,8 +282,10 @@ const currentOf = (pin: Pin) =>
 export const targetsOf = async (
   pins: readonly Pin[],
   releases: Releases,
-  selected: (name: string) => boolean = () => true
+  selected: (name: string) => boolean = () => true,
+  asOf = Date.now()
 ): Promise<readonly Target[]> => {
+  const cutoff = asOf - releaseAgeMs;
   const targets = new Map<string, Target>();
 
   const settle = (pin: Pin, rule: Rule, next: string | undefined) => {
@@ -249,7 +315,7 @@ export const targetsOf = async (
             rule: "Node.js LTS" as const,
             version: gt(releases.nodeLts, version) ? releases.nodeLts : version,
           }
-        : newest(version, releases.packument(pin.name));
+        : newest(version, releases.packument(pin.name), cutoff);
 
     settle(pin, rule, selected(pin.name) ? next : undefined);
   }
@@ -274,7 +340,11 @@ export const targetsOf = async (
       continue;
     }
 
-    const next = follower.version(split(followed.target).version, releases);
+    const next = follower.version(
+      split(followed.target).version,
+      releases,
+      cutoff
+    );
 
     if (next === undefined) {
       throw new Error(
@@ -302,18 +372,21 @@ export const targetsOf = async (
         continue;
       }
 
-      const next = maxSatisfying(
-        Object.keys(releases.packument(pin.name).versions),
-        range
-      );
+      const packument = releases.packument(pin.name);
+      const versions = Object.keys(packument.versions);
 
-      if (next === null) {
+      if (maxSatisfying(versions, range) === null) {
         throw new Error(
           `No ${pin.name} is in ${range}, the range expo ${expo.target} names`
         );
       }
 
-      settle(pin, "expo SDK", next);
+      const next = maxSatisfying(
+        versions.filter((candidate) => isMature(packument, candidate, cutoff)),
+        range
+      );
+
+      settle(pin, "expo SDK", next ?? undefined);
     }
   }
 
