@@ -16,9 +16,10 @@ describe("dev request cancellation", () => {
     const responseMessage = new ServerResponse(requestMessage);
     const destroy = vi.spyOn(responseMessage, "destroy");
     const next = vi.fn<Connect.NextFunction>();
+    Object.assign(requestMessage, { destroyed: true, complete: false });
     handleRequestError(
       new Error("aborted"),
-      Object.assign(requestMessage, { destroyed: true, complete: false }),
+      requestMessage,
       responseMessage,
       next
     );
@@ -31,10 +32,12 @@ describe("dev request cancellation", () => {
     const responseMessage = new ServerResponse(requestMessage);
     const destroy = vi.spyOn(responseMessage, "destroy");
     const next = vi.fn<Connect.NextFunction>();
+    Object.assign(requestMessage, { destroyed: true, complete: true });
+    Object.assign(responseMessage, { destroyed: true });
     handleRequestError(
       new Error("aborted"),
-      Object.assign(requestMessage, { destroyed: true, complete: true }),
-      Object.assign(responseMessage, { destroyed: true }),
+      requestMessage,
+      responseMessage,
       next
     );
     expect(destroy).toHaveBeenCalledOnce();
@@ -52,12 +55,8 @@ describe("dev request cancellation", () => {
       const responseMessage = new ServerResponse(requestMessage);
       const destroy = vi.spyOn(responseMessage, "destroy");
       const next = vi.fn<Connect.NextFunction>();
-      handleRequestError(
-        failure,
-        Object.assign(requestMessage, request),
-        responseMessage,
-        next
-      );
+      Object.assign(requestMessage, request);
+      handleRequestError(failure, requestMessage, responseMessage, next);
       expect(next).toHaveBeenCalledExactlyOnceWith(failure);
       expect(destroy).not.toHaveBeenCalled();
     }
@@ -70,12 +69,9 @@ describe("dev request cancellation", () => {
     const destroy = vi.spyOn(responseMessage, "destroy");
     const next = vi.fn<Connect.NextFunction>();
     responseMessage.end();
-    handleRequestError(
-      failure,
-      Object.assign(requestMessage, { destroyed: true, complete: true }),
-      Object.assign(responseMessage, { destroyed: true }),
-      next
-    );
+    Object.assign(requestMessage, { destroyed: true, complete: true });
+    Object.assign(responseMessage, { destroyed: true });
+    handleRequestError(failure, requestMessage, responseMessage, next);
     expect(next).toHaveBeenCalledExactlyOnceWith(failure);
     expect(destroy).not.toHaveBeenCalled();
   });

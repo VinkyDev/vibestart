@@ -102,7 +102,7 @@ export async function paraglideMiddleware(request, resolve, options) {
     let requestAsyncLocalStorage = runtime.serverAsyncLocalStorage;
     requestAsyncLocalStorage = runtime.getServerAsyncLocalStorage();
     if (!runtime.disableAsyncLocalStorage && !requestAsyncLocalStorage) {
-      const { AsyncLocalStorage } = await import("async_hooks");
+      const { AsyncLocalStorage } = await import(/* @vite-ignore */ /** @type {string} */ ("async_hooks"));
       requestAsyncLocalStorage = runtime.getServerAsyncLocalStorage();
       if (!requestAsyncLocalStorage) {
         requestAsyncLocalStorage = new AsyncLocalStorage();
@@ -127,7 +127,9 @@ export async function paraglideMiddleware(request, resolve, options) {
         effectiveRequestUrl: url,
     });
     const locale = decision.locale;
-    // Custom server strategies run before built-in strategies, regardless of order.
+    // Strategies run in order, but a custom server strategy can read any part of
+    // the request. Keep the full Vary whenever one is configured, even if it is
+    // listed after `url`.
     const hasCustomStrategy = strategy.some((strat) => strat.startsWith("custom-"));
     const urlDecidesLocale = options?.redirect === "navigation" &&
         strategy[0] === "url" &&

@@ -13,6 +13,7 @@ import { commentedShell } from "#/format.ts";
 import { serverApp } from "#/server-environment.ts";
 import { stackHeadline } from "#/stack-headline.ts";
 import { templateFiles } from "#/templates.ts";
+import { ultraciteOverrides } from "#/ultracite.ts";
 import {
   agentsConventions,
   agentsMap,
@@ -130,6 +131,16 @@ export const mongoose = defineIntegration({
         owns: "Mongoose schemas (`src/schema/`), index builds (`src/migrate.ts`), `createDb`",
         path: "packages/db",
       }),
+      contribute(
+        ultraciteOverrides,
+        `{
+  // Mongoose types SchemaTypeOptions as a class rather than an interface, so schema field definitions are object literals.
+  files: ["packages/db/src/schema/**/*.ts"],
+  rules: {
+    "typescript/no-unsafe-class-instance-assignment": "off",
+  },
+}`
+      ),
       contribute(agentsConventions, {
         text: schemaConvention(ctx),
         title: "Schema",

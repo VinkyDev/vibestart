@@ -1,22 +1,30 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import type { Pin } from "#/deps/pins.ts";
+import { packumentSchema } from "#/deps/releases.ts";
 import type { Packument, Releases } from "#/deps/targets.ts";
 import { isBehind, targetsOf } from "#/deps/targets.ts";
+
+const matureTime = "2026-01-01T00:00:00.000Z";
+
+const timesFor = (versions: readonly string[]) =>
+  Object.fromEntries(versions.map((version) => [version, matureTime]));
 
 const packument = (
   latest: string,
   versions: readonly string[],
   dependencies: Readonly<Record<string, Record<string, string>>> = {}
-): Packument => ({
-  distTags: { latest },
-  versions: Object.fromEntries(
-    [latest, ...versions].map((version) => [
-      version,
-      { dependencies: dependencies[version] },
-    ])
-  ),
-});
+): Packument => {
+  const all = [latest, ...versions];
+
+  return {
+    distTags: { latest },
+    time: timesFor(all),
+    versions: Object.fromEntries(
+      all.map((version) => [version, { dependencies: dependencies[version] }])
+    ),
+  };
+};
 
 const expoModules = new Map([
   [
@@ -67,6 +75,7 @@ const releases: Releases = {
       "react-native": packument("0.89.0", ["0.88.0-rc.4", "0.88.0"]),
       ultracite: {
         distTags: { latest: "8.3.2" },
+        time: timesFor(["8.3.1", "8.3.2", "8.3.3", "8.4.0-beta.1"]),
         versions: {
           "8.3.1": { peerDependencies: { oxlint: "^1.94.0" } },
           "8.3.2": { peerDependencies: { oxlint: "^1.95.0" } },
@@ -154,6 +163,7 @@ describe("where a pin moves", () => {
           next: "58.0.8",
           "sdk-57": "57.0.27",
         },
+        time: timesFor(["57.0.27", "58.0.7", "58.0.8"]),
         versions: { "57.0.27": {}, "58.0.7": {}, "58.0.8": {} },
       }),
     };
@@ -257,5 +267,126 @@ describe("where a pin moves", () => {
 
     const behind = targets.filter(isBehind).map(({ target }) => target);
     expect(behind).toStrictEqual(["^44.5.1"]);
+  });
+
+  it("holds back releases younger than 24 hours and picks the newest mature release", async () => {
+    const asOf = Date.parse("2026-12-07T08:00:00.000Z");
+
+    const aged: Releases = {
+      ...releases,
+      packument: (name) =>
+        ({
+          "drizzle-orm": {
+            distTags: { latest: "0.45.3" },
+            time: {
+              "0.45.3": "2026-12-01T00:00:00.000Z",
+              "1.0.0-rc.4": "2026-12-02T00:00:00.000Z",
+              "1.0.0-rc.5": "2026-12-07T00:00:00.000Z",
+            },
+            versions: {
+              "0.45.3": {},
+              "1.0.0-rc.4": {},
+              "1.0.0-rc.5": {},
+            },
+          },
+          "fumadocs-mdx": {
+            distTags: { latest: "16.0.0" },
+            time: {
+              "15.6.4": "2026-11-20T00:00:00.000Z",
+              "15.6.6": "2026-12-04T20:00:00.000Z",
+              "16.0.0": "2026-12-07T05:00:00.000Z",
+            },
+            versions: {
+              "15.6.4": {},
+              "15.6.6": {},
+              "16.0.0": {},
+            },
+          },
+          "solid-js": {
+            distTags: { latest: "2.0.5" },
+            time: {
+              "2.0.4": "2026-11-25T00:00:00.000Z",
+              "2.0.5": "2026-12-06T10:00:00.000Z",
+            },
+            versions: {
+              "2.0.4": {},
+              "2.0.5": {},
+            },
+          },
+        })[name] ?? releases.packument(name),
+    };
+
+    const targets = await targetsOf(
+      [
+        pin("fumadocs-mdx", "^15.6.4"),
+        pin("solid-js", "2.0.4"),
+        pin("drizzle-orm", "1.0.0-rc.4"),
+      ],
+      aged,
+      undefined,
+      asOf
+    );
+
+    expect(targets.map(({ name, target }) => [name, target])).toStrictEqual([
+      ["fumadocs-mdx", "^15.6.6"],
+      ["solid-js", "2.0.4"],
+      ["drizzle-orm", "1.0.0-rc.4"],
+    ]);
+  });
+
+  it("rejects registry metadata without publication times and treats missing version times as immature", async () => {
+    expect(() =>
+      packumentSchema.parse({
+        "dist-tags": { latest: "1.0.0" },
+        versions: { "1.0.0": {} },
+      })
+    ).toThrow(/expected record, received undefined/u);
+
+    const missingVersionTime: Releases = {
+      ...releases,
+      packument: () => ({
+        distTags: { latest: "2.0.5" },
+        time: { "2.0.4": matureTime },
+        versions: { "2.0.4": {}, "2.0.5": {} },
+      }),
+    };
+
+    await expect(
+      targetsOf([pin("solid-js", "2.0.4")], missingVersionTime)
+    ).resolves.toMatchObject([{ target: "2.0.4" }]);
+  });
+
+  it("keeps an Expo module on its current pin when every matching release is younger than 24 hours", async () => {
+    const asOf = Date.parse("2026-12-07T08:00:00.000Z");
+
+    const immatureModule: Releases = {
+      ...releases,
+      packument: (name) =>
+        name === "expo-router"
+          ? {
+              distTags: { latest: "58.0.19" },
+              time: {
+                "58.0.17": "2026-11-20T00:00:00.000Z",
+                "58.0.19": "2026-12-07T06:00:00.000Z",
+              },
+              versions: {
+                "58.0.17": {},
+                "58.0.19": {},
+              },
+            }
+          : releases.packument(name),
+    };
+
+    const targets = await targetsOf(
+      [pin("expo", "58.0.9"), pin("expo-router", "~58.0.17")],
+      immatureModule,
+      undefined,
+      asOf
+    );
+
+    expect(targets.map(({ name, target }) => [name, target])).toStrictEqual([
+      ["expo", "58.0.9"],
+      ["expo-router", "~58.0.17"],
+    ]);
   });
 });

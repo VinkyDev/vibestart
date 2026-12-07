@@ -331,9 +331,9 @@ const rtlLanguages = new Set([
 export function getTextDirection(locale = getLocale()) {
     try {
         const intlLocale = /** @type {Intl.Locale & {
-            getTextInfo?: () => { direction?: string };
-            textInfo?: { direction?: string };
-        }} */ (new Intl.Locale(locale));
+                getTextInfo?: () => { direction?: string };
+                textInfo?: { direction?: string };
+            }} */ (new Intl.Locale(locale));
         const direction = intlLocale.getTextInfo?.().direction ?? intlLocale.textInfo?.direction;
         if (direction === "ltr" || direction === "rtl") {
             return direction;
@@ -727,46 +727,47 @@ export const extractLocaleFromRequest = (request, options = {}) => {
  */
 export const extractLocaleFromRequestWithStrategies = (request, strategies, url = request.url) => {
     const effectiveRequestUrl = resolveEffectiveRequestUrl(request, url);
-    /** @type {string|undefined} */
-    let locale;
     for (const strat of strategies) {
-        if (TREE_SHAKE_COOKIE_STRATEGY_USED && strat === "cookie") {
-            const cookiePrefix = cookieName + "=";
-            locale = request.headers
-                .get("cookie")
-                ?.split(";")
-                .map((c) => c.trim())
-                .find((c) => c.startsWith(cookiePrefix))
-                ?.slice(cookiePrefix.length);
-        }
-        else if (TREE_SHAKE_URL_STRATEGY_USED && strat === "url") {
-            locale = extractLocaleFromUrl(effectiveRequestUrl);
-        }
-        else if (TREE_SHAKE_PREFERRED_LANGUAGE_STRATEGY_USED &&
-            strat === "preferredLanguage") {
-            locale = extractLocaleFromHeader(request);
-        }
-        else if (strat === "globalVariable") {
-            locale = _locale;
-        }
-        else if (strat === "baseLocale") {
-            return baseLocale;
-        }
-        else if (strat === "localStorage") {
-            continue;
-        }
-        else if (isCustomStrategy(strat)) {
-            // Custom strategies are not supported in sync version
-            // Use extractLocaleFromRequestAsync for custom server strategies
-            continue;
-        }
-        const matchedLocale = toLocale(locale);
+        const matchedLocale = extractLocaleForStrategy(request, strat, effectiveRequestUrl);
         if (matchedLocale) {
             return matchedLocale;
         }
     }
     throw new Error("No locale found. There is an error in your strategy. Try adding 'baseLocale' as the very last strategy. Read more here https://paraglidejs.com/errors#no-locale-found");
 };
+/**
+ * @param {Request} request
+ * @param {typeof strategy[number]} strat
+ * @param {URL} effectiveRequestUrl
+ * @returns {Locale | undefined}
+ */
+function extractLocaleForStrategy(request, strat, effectiveRequestUrl) {
+    /** @type {string|undefined} */
+    let locale;
+    if (TREE_SHAKE_COOKIE_STRATEGY_USED && strat === "cookie") {
+        const cookiePrefix = cookieName + "=";
+        locale = request.headers
+            .get("cookie")
+            ?.split(";")
+            .map((c) => c.trim())
+            .find((c) => c.startsWith(cookiePrefix))
+            ?.slice(cookiePrefix.length);
+    }
+    else if (TREE_SHAKE_URL_STRATEGY_USED && strat === "url") {
+        locale = extractLocaleFromUrl(effectiveRequestUrl);
+    }
+    else if (TREE_SHAKE_PREFERRED_LANGUAGE_STRATEGY_USED &&
+        strat === "preferredLanguage") {
+        locale = extractLocaleFromHeader(request);
+    }
+    else if (strat === "globalVariable") {
+        locale = _locale;
+    }
+    else if (strat === "baseLocale") {
+        return baseLocale;
+    }
+    return toLocale(locale);
+}
 /**
  * @param {Request} request
  * @param {string | URL | undefined} effectiveRequestUrl
@@ -786,8 +787,8 @@ function resolveEffectiveRequestUrl(request, effectiveRequestUrl = request.url) 
  * `extractLocaleFromRequest`. Use this function when you have custom server strategies
  * that need to perform asynchronous operations (like database calls) in their getLocale method.
  *
- * The function first processes any custom server strategies asynchronously, then falls back
- * to the synchronous `extractLocaleFromRequest` for all other strategies.
+ * The function goes through the strategies in the order they are defined, awaiting
+ * custom server strategies and resolving built-in strategies like `extractLocaleFromRequest`.
  *
  * @see {@link https://github.com/opral/inlang-paraglide-js/issues/527#issuecomment-2978151022}
  *
@@ -811,27 +812,23 @@ function resolveEffectiveRequestUrl(request, effectiveRequestUrl = request.url) 
  * @returns {Promise<Locale>} The extracted locale.
  */
 export const extractLocaleFromRequestAsync = async (request, options = {}) => {
-    /** @type {string|undefined} */
-    let locale;
     const effectiveRequestUrl = resolveEffectiveRequestUrlFromRequestAsync(request, options.effectiveRequestUrl);
     const strategy = getStrategyForUrl(effectiveRequestUrl);
-    // Process custom strategies first, in order
     for (const strat of strategy) {
+        /** @type {Locale|undefined} */
+        let matchedLocale;
         if (isCustomStrategy(strat) && customServerStrategies.has(strat)) {
             const handler = customServerStrategies.get(strat);
-            if (handler) {
-                /** @type {string|undefined} */
-                locale = await handler.getLocale(request);
-            }
-            // If we got a valid locale from this custom strategy, use it
-            const matchedLocale = toLocale(locale);
-            if (matchedLocale) {
-                return matchedLocale;
-            }
+            matchedLocale = toLocale(handler ? await handler.getLocale(request) : undefined);
+        }
+        else {
+            matchedLocale = extractLocaleForStrategy(request, strat, effectiveRequestUrl);
+        }
+        if (matchedLocale) {
+            return matchedLocale;
         }
     }
-    // If no custom strategy provided a valid locale, fall back to sync version
-    return extractLocaleFromRequestWithStrategies(request, strategy, effectiveRequestUrl);
+    throw new Error("No locale found. There is an error in your strategy. Try adding 'baseLocale' as the very last strategy. Read more here https://paraglidejs.com/errors#no-locale-found");
 };
 /**
  * @param {Request} request
@@ -1147,7 +1144,7 @@ export function localizeUrl(url, options) {
         // loop so specific patterns retain precedence over a later catch-all.
         const fastPathLocalized = localizeUrlFastPath(urlObj, targetLocale, element);
         if (fastPathLocalized !== undefined) {
-            return fastPathLocalized;
+            return normalizeTrailingSlash(fastPathLocalized);
         }
         // match localized patterns
         for (const [, localizedPattern] of element.localized) {
@@ -1257,7 +1254,7 @@ export function deLocalizeUrl(url) {
     for (const element of getUrlPatternCandidates(urlObj)) {
         const fastPathDeLocalized = deLocalizeUrlFastPath(urlObj, element);
         if (fastPathDeLocalized !== undefined) {
-            return fastPathDeLocalized;
+            return normalizeTrailingSlash(fastPathDeLocalized);
         }
         // Iterate over localized versions
         for (const [, localizedPattern] of element.localized) {

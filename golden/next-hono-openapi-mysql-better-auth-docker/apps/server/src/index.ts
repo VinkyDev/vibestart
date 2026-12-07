@@ -10,10 +10,25 @@ const server = serve({ fetch: app.fetch, port: env.PORT }, ({ port }) => {
   console.log(`Server listening on http://localhost:${port}`);
 });
 
-await Promise.race([once(process, "SIGINT"), once(process, "SIGTERM")]);
+const { promise: stopped, resolve } = Promise.withResolvers<undefined>();
 
-server.close();
+const onSignal = () => {
+  resolve(undefined);
+};
 
-await once(server, "close");
+process.on("SIGINT", onSignal);
 
-await db.$client.promise().end();
+process.on("SIGTERM", onSignal);
+
+try {
+  await stopped;
+
+  server.close();
+
+  await once(server, "close");
+
+  await db.$client.promise().end();
+} finally {
+  process.off("SIGINT", onSignal);
+  process.off("SIGTERM", onSignal);
+}

@@ -4,9 +4,10 @@ import { z } from "zod";
 
 import type { Packument, Releases } from "#/deps/targets.ts";
 
-const packumentSchema = z
+export const packumentSchema = z
   .object({
     "dist-tags": z.record(z.string(), z.string()),
+    time: z.record(z.string(), z.string()),
     versions: z.record(
       z.string(),
       z
@@ -27,8 +28,9 @@ const packumentSchema = z
         )
     ),
   })
-  .transform(({ "dist-tags": distTags, versions }): Packument => ({
+  .transform(({ "dist-tags": distTags, time, versions }): Packument => ({
     distTags,
+    time,
     versions,
   }));
 
@@ -71,10 +73,7 @@ const getJson = async (
 const fetchPackument = limitAsync(
   async (name: string) =>
     packumentSchema.parse(
-      await getJson(`${registry}${name.replace("/", "%2f")}`, {
-        // The abbreviated metadata pnpm installs from: dist-tags, and each version's dependencies.
-        accept: "application/vnd.npm.install-v1+json",
-      })
+      await getJson(`${registry}${name.replace("/", "%2f")}`)
     ),
   8
 );

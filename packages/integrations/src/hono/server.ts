@@ -77,18 +77,19 @@ export const serverScripts = (ctx: Context) => {
 };
 
 export const renderIndex = (ctx: Context) => {
-  const listener = ctx.has("bun") ? listeners.bun : listeners.node;
+  const isBun = ctx.has("bun");
+  const listener = isBun ? listeners.bun : listeners.node;
   const servesSpa = pageRendering(ctx.stack) === "client";
 
   return [
-    'import { once } from "node:events";',
+    ...(isBun ? [] : ['import { once } from "node:events";']),
     ...(servesSpa
       ? [
           'import { existsSync } from "node:fs";',
           'import { fileURLToPath } from "node:url";',
         ]
       : []),
-    "",
+    ...(isBun && !servesSpa ? [] : [""]),
     `import { serve } from "${listener.serve}";`,
     ...(servesSpa
       ? [`import { serveStatic } from "${listener.serveStatic}";`]
@@ -103,11 +104,26 @@ export const renderIndex = (ctx: Context) => {
     ...(servesSpa ? spaFallback : []),
     ...listener.start,
     "",
-    'await Promise.race([once(process, "SIGINT"), once(process, "SIGTERM")]);',
+    "const { promise: stopped, resolve } = Promise.withResolvers<undefined>();",
+    "",
+    "const onSignal = () => {",
+    "  resolve(undefined);",
+    "};",
+    "",
+    'process.on("SIGINT", onSignal);',
+    "",
+    'process.on("SIGTERM", onSignal);',
+    "",
+    "try {",
+    "  await stopped;",
     ...[
       ...listener.stop,
       ...(ctx.stack.database === undefined ? [] : [closeDatabase(ctx.stack)]),
-    ].flatMap((statement) => ["", statement]),
+    ].flatMap((statement) => ["", `  ${statement}`]),
+    "} finally {",
+    '  process.off("SIGINT", onSignal);',
+    '  process.off("SIGTERM", onSignal);',
+    "}",
     "",
   ].join("\n");
 };

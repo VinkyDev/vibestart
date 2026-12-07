@@ -1,5 +1,3 @@
-import { once } from "node:events";
-
 import { serve } from "bun";
 
 import { app } from "#src/app.ts";
@@ -11,8 +9,23 @@ const { port } = server;
 
 console.log(`Server listening on http://localhost:${port}`);
 
-await Promise.race([once(process, "SIGINT"), once(process, "SIGTERM")]);
+const { promise: stopped, resolve } = Promise.withResolvers<undefined>();
 
-await server.stop();
+const onSignal = () => {
+  resolve(undefined);
+};
 
-db.$client.close();
+process.on("SIGINT", onSignal);
+
+process.on("SIGTERM", onSignal);
+
+try {
+  await stopped;
+
+  await server.stop();
+
+  db.$client.close();
+} finally {
+  process.off("SIGINT", onSignal);
+  process.off("SIGTERM", onSignal);
+}
