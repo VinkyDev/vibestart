@@ -61,4 +61,4 @@ vp run db:migrate    # applies it
 
 ## Workers database
 
-Local development and migrations use `DATABASE_URL`. Before deploying, replace `your-hyperdrive-id` in `apps/server/wrangler.jsonc` with the ID of a cache-disabled [Hyperdrive configuration](https://developers.cloudflare.com/hyperdrive/) for the same database. The deployed Worker connects through the `HYPERDRIVE` binding. Run migrations against that database before switching traffic.
+Local development and migrations use `DATABASE_URL`. Before deploying, replace `your-hyperdrive-id` in `apps/server/cloudflare.config.ts` with the ID of a cache-disabled [Hyperdrive configuration](https://developers.cloudflare.com/hyperdrive/) for the same database. The deployed Worker connects through the `HYPERDRIVE` binding. Run migrations against that database before switching traffic.
