@@ -10,7 +10,7 @@ export const maintenanceFiles = (files: readonly GeneratedFile[]) =>
       owner === "docker" ||
       (owner === "alchemy" && path === "alchemy.run.ts") ||
       (owner === "workers" &&
-        (path.endsWith("/wrangler.jsonc") ||
+        (path.endsWith("/cloudflare.config.ts") ||
           path.endsWith("/env.ts") ||
           path.endsWith("/worker-env.d.ts"))) ||
       path === ".vite-hooks/pre-commit" ||

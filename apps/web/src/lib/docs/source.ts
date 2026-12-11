@@ -1,10 +1,19 @@
 import type { InferPageType } from "fumadocs-core/source";
 import { loader } from "fumadocs-core/source";
+import { defineDocs } from "fumadocs-mdx/macro";
 
 import { groupNames, navGroups } from "#/lib/docs/nav.ts";
 import { repository } from "#/lib/site.ts";
 import { baseLocale, getLocale, locales } from "#/paraglide/runtime.js";
-import { docs } from "#source/server.ts";
+
+/**
+ * The docs, one MDX file per page and locale: `why.mdx` in English, `why.zh.mdx` in Chinese. Bodies load
+ * when a page opens; titles and the sidebar's order load with the app.
+ */
+const docs = defineDocs({
+  dir: "content/docs",
+  docs: { async: true },
+});
 
 export const source = loader(docs.toFumadocsSource(), {
   baseUrl: "/docs",

@@ -1,4 +1,4 @@
-import type { ReadSlot } from "@vibestart/core";
+import type { Context, ReadSlot } from "@vibestart/core";
 import {
   contribute,
   file,
@@ -30,6 +30,45 @@ const environment = (read: ReadSlot) =>
 const compatibilityDate = "2026-10-01";
 const compatibilityFlags = ["nodejs_compat", "enable_request_signal"];
 
+const renderCloudflareConfig = (ctx: Context) => {
+  const database = ctx.stack.database !== undefined;
+  const auth = ctx.has("better-auth");
+  const hono = ctx.has("hono");
+  const hasEnv = database || auth;
+
+  const envEntries = [
+    ...(database
+      ? ['      HYPERDRIVE: bindings.hyperdrive({ id: "your-hyperdrive-id" }),']
+      : []),
+    ...(auth
+      ? authSecrets.map((name) => `      ${name}: bindings.secret(),`)
+      : []),
+  ];
+
+  return [
+    `import { ${hasEnv ? "bindings, " : ""}defineConfig } from "cf/config";`,
+    "",
+    "export default defineConfig({",
+    "  worker: {",
+    `    name: ${JSON.stringify(ctx.name)},`,
+    `    compatibilityDate: ${JSON.stringify(compatibilityDate)},`,
+    `    compatibilityFlags: ${JSON.stringify(compatibilityFlags)},`,
+    `    entrypoint: ${JSON.stringify(hono ? "./src/worker.ts" : "@tanstack/react-start/server-entry")},`,
+    ...(hono
+      ? [
+          "    assets: {",
+          '      notFoundHandling: "single-page-application",',
+          '      runWorkerFirst: ["/api", "/api/*"],',
+          "    },",
+        ]
+      : []),
+    ...(hasEnv ? ["    env: {", ...envEntries, "    },"] : []),
+    "  },",
+    "});",
+    "",
+  ].join("\n");
+};
+
 export const workers = defineIntegration({
   auxiliary: true,
   id: "workers",
@@ -49,34 +88,13 @@ export const workers = defineIntegration({
     return [
       ...(worker
         ? [
-            file(
-              `${dir}/wrangler.jsonc`,
-              JSON.stringify({
-                name: ctx.name,
-                main: hono
-                  ? "./src/worker.ts"
-                  : "@tanstack/react-start/server-entry",
-                assets: hono
-                  ? {
-                      not_found_handling: "single-page-application",
-                      run_worker_first: ["/api", "/api/*"],
-                    }
-                  : undefined,
-                hyperdrive: database
-                  ? [{ binding: "HYPERDRIVE", id: "your-hyperdrive-id" }]
-                  : undefined,
-                secrets: ctx.has("better-auth")
-                  ? { required: authSecrets }
-                  : undefined,
-                compatibility_date: compatibilityDate,
-                compatibility_flags: compatibilityFlags,
-              })
-            ),
+            file(`${dir}/cloudflare.config.ts`, renderCloudflareConfig(ctx)),
             contribute(packageJson, {
               path: dir,
               devDependencies: [
                 "@cloudflare/vite-plugin",
                 "@cloudflare/workers-types",
+                "cf",
               ],
             }),
           ]
@@ -87,7 +105,7 @@ export const workers = defineIntegration({
             contribute(
               readmeSections,
               () =>
-                `## Workers database\n\nLocal development and migrations use \`DATABASE_URL\`. Before deploying, replace \`your-hyperdrive-id\` in \`${dir}/wrangler.jsonc\` with the ID of a cache-disabled [Hyperdrive configuration](https://developers.cloudflare.com/hyperdrive/) for the same database. The deployed Worker connects through the \`HYPERDRIVE\` binding. Run migrations against that database before switching traffic.`
+                `## Workers database\n\nLocal development and migrations use \`DATABASE_URL\`. Before deploying, replace \`your-hyperdrive-id\` in \`${dir}/cloudflare.config.ts\` with the ID of a cache-disabled [Hyperdrive configuration](https://developers.cloudflare.com/hyperdrive/) for the same database. The deployed Worker connects through the \`HYPERDRIVE\` binding. Run migrations against that database before switching traffic.`
             ),
             file(
               `${dir}/worker-env.d.ts`,
@@ -143,13 +161,16 @@ export const startInstance = createStart(() => ({
           ]
         : []),
       contribute(pnpmWorkspace, { allowBuilds: { workerd: true } }),
-      contribute(ignoredFiles, ".wrangler/"),
-      ...(hono
+      contribute(ignoredFiles, ".cloudflare/"),
+      ...(worker
         ? [
             contribute(knipEntries, {
               workspace: dir,
-              entry: ["src/worker.ts"],
-              ignoreDependencies: [`${ctx.scope}/web`],
+              entry: [
+                ...(hono ? ["src/worker.ts"] : []),
+                "cloudflare.config.ts",
+              ],
+              ignoreDependencies: hono ? [`${ctx.scope}/web`] : undefined,
             }),
           ]
         : []),

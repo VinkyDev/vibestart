@@ -1,13 +1,4 @@
-import { defineConfig, defineDocs } from "fumadocs-mdx/config";
-
-/**
- * The docs, one MDX file per page and locale: `why.mdx` in English, `why.zh.mdx` in Chinese. Bodies load
- * when a page opens; titles and the sidebar's order load with the app.
- */
-export const docs = defineDocs({
-  dir: "content/docs",
-  docs: { async: true },
-});
+import { defineConfig } from "fumadocs-mdx/config";
 
 export default defineConfig({
   mdxOptions: {

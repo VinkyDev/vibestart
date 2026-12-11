@@ -3,13 +3,11 @@
   "private": true,
   "type": "module",
   "imports": {
-    "#/*": "./src/*",
-    "#source/*": "./.source/*"
+    "#/*": "./src/*"
   },
   "scripts": {
     "dev": "vp dev",
     "build": "node scripts/verification.ts && vp build",
-    "postinstall": "fumadocs-mdx",
     "preview": "vp preview",
     "deploy": "wrangler deploy",
     "test:e2e": "playwright test"
