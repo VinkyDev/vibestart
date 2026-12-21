@@ -25,7 +25,9 @@ describe("todos", () => {
     await expect(
       client.todos.update({ completed: true, id: todo.id })
     ).resolves.toStrictEqual({ ...todo, completed: true });
+
     await client.todos.delete({ id: todo.id });
+
     await expect(client.todos.list()).resolves.not.toContainEqual(
       expect.objectContaining({ id: todo.id })
     );

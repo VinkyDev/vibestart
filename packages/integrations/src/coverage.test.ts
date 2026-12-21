@@ -28,6 +28,7 @@ describe(coverPlan, () => {
 
   it("after a change, runs only what covers the facets no pass has", () => {
     const changed = candidate("b", ["shared", "b-changed"]);
+
     expect(coverPlan([a, changed], new Set(["a"]))).toStrictEqual(["b"]);
   });
 
@@ -66,6 +67,7 @@ describe(pnpmFacets, () => {
     const stack = compose(registry, { deployment: "docker" });
     const facets = [...pnpmFacets(stack, await verifiedGeneration(stack))];
     const files = facets.filter((facet) => facet.startsWith("file "));
+
     expect(
       files.some((facet) => facet.startsWith("file package.json "))
     ).toBeTruthy();
@@ -86,6 +88,7 @@ describe(pnpmFacets, () => {
     ].filter((facet) => facet.startsWith("choices "));
 
     const kinds = registry.kinds.length - 1;
+
     expect(facets).toHaveLength((kinds * (kinds - 1) * (kinds - 2)) / 6);
     expect(facets.some((facet) => facet.includes("deployment="))).toBeFalsy();
   });

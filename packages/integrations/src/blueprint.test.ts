@@ -44,6 +44,7 @@ describe("blueprint", () => {
 
   it("an empty add-on selection opts out, and duplicates are normalized", () => {
     const schema = createBlueprintSchema(registry);
+
     expect(
       schema.parse({ addons: [], channel: "recommended", stack }).addons
     ).toStrictEqual([]);

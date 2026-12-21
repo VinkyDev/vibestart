@@ -23,6 +23,7 @@ describe("dev request cancellation", () => {
       responseMessage,
       next
     );
+
     expect(destroy).toHaveBeenCalledOnce();
     expect(next).not.toHaveBeenCalled();
   });
@@ -40,6 +41,7 @@ describe("dev request cancellation", () => {
       responseMessage,
       next
     );
+
     expect(destroy).toHaveBeenCalledOnce();
     expect(next).not.toHaveBeenCalled();
   });
@@ -57,6 +59,7 @@ describe("dev request cancellation", () => {
       const next = vi.fn<Connect.NextFunction>();
       Object.assign(requestMessage, request);
       handleRequestError(failure, requestMessage, responseMessage, next);
+
       expect(next).toHaveBeenCalledExactlyOnceWith(failure);
       expect(destroy).not.toHaveBeenCalled();
     }
@@ -72,6 +75,7 @@ describe("dev request cancellation", () => {
     Object.assign(requestMessage, { destroyed: true, complete: true });
     Object.assign(responseMessage, { destroyed: true });
     handleRequestError(failure, requestMessage, responseMessage, next);
+
     expect(next).toHaveBeenCalledExactlyOnceWith(failure);
     expect(destroy).not.toHaveBeenCalled();
   });

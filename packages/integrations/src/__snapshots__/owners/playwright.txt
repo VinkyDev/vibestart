@@ -23706,6 +23706,7 @@ const param = { id: "1" };
 
 const createTodo = async (client: Client, title: string) => {
   const response = await client.todos.$post({ json: { title } });
+
   expect(response.status).toBe(201);
 
   return await parseResponse(response);
@@ -23857,6 +23858,7 @@ import { api, client } from "../support/api.ts";
 
 const createTodo = async (title: string) => {
   const response = await client.todos.$post({ json: { title } });
+
   expect(response.status).toBe(201);
 
   return await parseResponse(response);
@@ -24169,6 +24171,7 @@ const param = { id: "1" };
 
 const createTodo = async (client: Client, title: string) => {
   const response = await client.todos.$post({ json: { title } });
+
   expect(response.status).toBe(201);
 
   return await parseResponse(response);
@@ -24520,6 +24523,7 @@ import { api, client } from "../support/api.ts";
 
 const createTodo = async (title: string) => {
   const response = await client.todos.$post({ json: { title } });
+
   expect(response.status).toBe(201);
 
   return await parseResponse(response);
@@ -24682,7 +24686,9 @@ describe("todos", () => {
     await expect(
       client.todos.update({ completed: true, id: todo.id })
     ).resolves.toStrictEqual({ ...todo, completed: true });
+
     await client.todos.delete({ id: todo.id });
+
     await expect(client.todos.list()).resolves.toStrictEqual([]);
     await expect(client.todos.delete({ id: todo.id })).rejects.toMatchObject({
       code: "NOT_FOUND",
@@ -25076,7 +25082,9 @@ describe("todos", () => {
     await expect(
       client.todos.update({ completed: true, id: todo.id })
     ).resolves.toStrictEqual({ ...todo, completed: true });
+
     await client.todos.delete({ id: todo.id });
+
     await expect(client.todos.list()).resolves.not.toContainEqual(
       expect.objectContaining({ id: todo.id })
     );
@@ -25425,7 +25433,9 @@ describe("todos", () => {
     await expect(
       client.todos.update({ completed: true, id: todo.id })
     ).resolves.toStrictEqual({ ...todo, completed: true });
+
     await client.todos.delete({ id: todo.id });
+
     await expect(client.todos.list()).resolves.toStrictEqual([]);
     await expect(client.todos.delete({ id: todo.id })).rejects.toMatchObject({
       code: "NOT_FOUND",

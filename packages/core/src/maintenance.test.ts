@@ -23,6 +23,7 @@ describe("three-way template maintenance", () => {
 
   it("keeps both edits visible when they overlap", () => {
     const result = mergeFile("config.ts", "a\n", "local\n", "target\n");
+
     expect(result.conflict).toBeTruthy();
     expect(result.after).toContain("local");
     expect(result.after).toContain("target");
@@ -55,6 +56,7 @@ describe("three-way template maintenance", () => {
       '{"catalog":{"hono":"2"},"scripts":{"ready":"vp check && knip"}}';
 
     const result = mergeFile("package.json", base, local, target);
+
     expect(result.conflict).toBeFalsy();
     expect(result.after).toContain("// business configuration");
     expect(result.after).toContain('"business":"test"');

@@ -7,6 +7,7 @@ const url = "http://localhost/rpc/todos/list";
 describe("request cancellation", () => {
   it("returns a successful response unchanged", async () => {
     const response = new Response("ok");
+
     await expect(
       handleRequest(
         new Request(url),
@@ -91,6 +92,7 @@ describe("request cancellation", () => {
     controller.abort(error);
     await stream.writable.abort(error);
     const result = await response;
+
     expect(result.status).toBe(499);
   });
 

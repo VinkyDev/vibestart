@@ -62,6 +62,7 @@ const withAddons = async (addons: readonly string[]) =>
 describe(generate, () => {
   it("takes several add-ons together, de-duplicates them and records registry order", async () => {
     const generation = await withAddons(["metrics", "lint", "metrics"]);
+
     expect(generation.files.map(({ path }) => path)).toStrictEqual(
       expect.arrayContaining(["lint.txt", "metrics.txt"])
     );

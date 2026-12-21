@@ -26,9 +26,11 @@ describe("the best-agents-md standard", () => {
     );
 
     const agents = repoAgents.replaceAll("\r\n", "\n");
+
     expect(agents.split(installed).length - 1).toBe(1);
 
     const start = agents.indexOf(bestAgentsMd);
+
     expect(start).toBeGreaterThanOrEqual(0);
     expect(agents.indexOf(bestAgentsMd, start + 1)).toBe(-1);
     expect(

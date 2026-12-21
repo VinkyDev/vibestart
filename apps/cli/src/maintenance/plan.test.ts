@@ -56,6 +56,7 @@ describe("upgrade plans", () => {
     const base = release("1.0.0", "export const app = 1;\n");
     const target = release("1.1.0", "export const app = 2;\n");
     const plan = planUpdate(project(base.files), base, target);
+
     expect(
       plan.changes.map(({ path: file, after }) => [file, after])
     ).toStrictEqual([
@@ -75,6 +76,7 @@ describe("upgrade plans", () => {
     const base = release("1.0.0", "export const app = 1;\n");
     const target = release("1.1.0", "export const app = 2;\n");
     const cwd = project(target.files);
+
     expect(planUpdate(cwd, base, target).manual).toHaveLength(0);
   });
 
