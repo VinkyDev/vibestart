@@ -92,7 +92,9 @@ describe("the Expo app", () => {
     expect(text("apps/mobile/src/lib/auth-client.ts")).toContain(
       'const scheme = "acme";'
     );
+
     const server = text("packages/auth/src/index.ts");
+
     expect(server).toContain("plugins: [expo()],");
     expect(server).toContain('trustedOrigins: ["acme://"],');
   });
@@ -118,6 +120,7 @@ describe("the Expo app", () => {
     ["hono-openapi-sqlite-better-auth-expo", true],
   ])("lists the todos in %s behind sign-in: %s", async (label, guarded) => {
     const layout = (await project(label))("apps/mobile/src/app/_layout.tsx");
+
     expect(layout).toContain('<Stack.Screen name="todos"');
     expect(
       /<Stack\.Protected guard=\{signedIn\}>\s*<Stack\.Screen name="todos"/u.test(
@@ -140,6 +143,7 @@ describe("the Expo app", () => {
 
   it("starts in a second terminal beside the dev servers", async () => {
     const text = await project("spa-expo");
+
     expect(text("README.md")).toMatch(
       /vp run dev\nvp run dev:mobile +# in a second terminal\n/u
     );
@@ -147,6 +151,7 @@ describe("the Expo app", () => {
 
   it("shares the React lint preset with a web app, imported once", async () => {
     const text = await project("spa-expo");
+
     expect(text("vite.config.ts").match(/^import react from /gmu)).toHaveLength(
       1
     );
@@ -164,6 +169,7 @@ describe("the Expo app", () => {
 
   it("type-checks the Metro config from the root, outside the React Native preset", async () => {
     const text = await project("expo");
+
     expect(JSON.parse(text("tsconfig.json"))).toStrictEqual({
       extends: "@my-app/config/typescript/node.json",
       include: ["vite.config.ts", "apps/mobile/metro.config.ts"],

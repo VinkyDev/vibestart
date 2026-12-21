@@ -35,8 +35,11 @@ const entry = (label: string) => {
 describe("stack flags", () => {
   it("round-trips the selected runner through URL flags and CLI output", () => {
     const { stack } = entryFromFlags({ testing: "e2e" });
+
     expect(stack.testing).toBe("e2e");
+
     const flags = flagsOf(stack);
+
     expect(parseFlags(searchSchema.parse(flags)).testing).toBe("e2e");
     expect(entryFromFlags(flags).stack).toStrictEqual(stack);
     expect(commandLine(commandWords(flags, "my-app", "pnpm"))).toContain(
@@ -71,6 +74,7 @@ describe("stack flags", () => {
 describe("desktop shell", () => {
   it("is chosen with the flag the CLI takes", () => {
     const { stack } = entryFromFlags({ desktop: "electron" });
+
     expect(stack.desktop).toBe("electron");
     expect(stack.framework).toBe("spa");
     expect(flagsOf(stack).desktop).toBe("electron");
@@ -90,6 +94,7 @@ describe("desktop shell", () => {
 describe("mobile app", () => {
   it("is chosen with the flag the CLI takes", () => {
     const { stack } = entryFromFlags({ mobile: "expo" });
+
     expect(stack.mobile).toBe("expo");
     expect(stack.framework).toBe(recommended.framework);
     expect(flagsOf(stack).mobile).toBe("expo");
@@ -115,6 +120,7 @@ describe("flags to a stack", () => {
 
   it("repairs flags that leave no legal stack", () => {
     const { stack } = entryFromFlags({ backend: "self", framework: "spa" });
+
     expect(stack.framework === "spa" || stack.backend === "self").toBeTruthy();
   });
 });
@@ -150,7 +156,9 @@ describe("add-ons", () => {
   it("names them in the search and the command only when they are not the defaults", () => {
     expect(addonsFlag(verifiedAddons)).toBeUndefined();
     expect(addonsFlag([])).toBe("none");
+
     const { stack } = entry("hono-openapi-sqlite");
+
     expect(
       commandLine(commandWords(flagsOf(stack), "acme", "pnpm", []))
     ).toMatch(/ --addons none$/u);
@@ -174,6 +182,7 @@ describe("choosing an option", () => {
     for (const kind of decisions) {
       for (const option of optionsOf(kind)) {
         const id = option?.id ?? null;
+
         expect(canChoose(stack, kind, id)).toBe(
           outcome(stack, kind, id) !== undefined
         );
@@ -183,6 +192,7 @@ describe("choosing an option", () => {
 
   it("offers one outcome per option, even when several fixes would do", () => {
     const hono = entry("spa-hono-openapi-sqlite").stack;
+
     expect(outcome(hono, "backend", "self")?.changes).toStrictEqual([
       { from: "spa", kind: "framework", to: "tanstack-start" },
       { from: "openapi", kind: "api", to: "orpc" },
@@ -191,12 +201,14 @@ describe("choosing an option", () => {
 
   it("changes nothing else when the choice alone is legal", () => {
     const only = outcome(start, "database", "postgres");
+
     expect(only?.changes).toHaveLength(0);
     expect(only?.entry.label).toBe("next-self-orpc-postgres-better-auth");
   });
 
   it("carries the fewest other changes when the choice alone is not legal", () => {
     const only = outcome(start, "framework", "spa");
+
     expect(only?.changes).toStrictEqual([
       { from: "self", kind: "backend", to: "hono" },
     ]);
@@ -207,6 +219,7 @@ describe("choosing an option", () => {
 describe("why an integration is included", () => {
   it("names what needs an integration nobody chose", () => {
     const { stack } = entry("hono-postgres-better-auth");
+
     expect(whyIncluded(stack, integrationOf("drizzle"))).toBe(
       "PostgreSQL and Better Auth need a SQL ORM."
     );
@@ -214,6 +227,7 @@ describe("why an integration is included", () => {
 
   it("leaves out a requirement another alternative already meets", () => {
     const { stack } = entry("next-self-orpc-docker");
+
     expect(whyIncluded(stack, integrationOf("self"))).toBe(
       "oRPC needs an HTTP server."
     );
@@ -221,6 +235,7 @@ describe("why an integration is included", () => {
 
   it("gives no reason for the foundation, which nothing needs", () => {
     const { stack } = entry("hono-postgres-better-auth");
+
     expect(whyIncluded(stack, integrationOf("vite-plus"))).toBeUndefined();
   });
 });
@@ -228,6 +243,7 @@ describe("why an integration is included", () => {
 describe("the create command", () => {
   it("writes the command a person runs", () => {
     const { stack } = entry("next-self-orpc-sqlite-better-auth-docker");
+
     expect(commandLine(commandWords(flagsOf(stack), "acme", "pnpm"))).toBe(
       "pnpm dlx vibestart-cli acme --framework next --backend self --api orpc --database sqlite --auth better-auth --mobile none --deployment docker"
     );
@@ -237,6 +253,7 @@ describe("the create command", () => {
 describe("Bun selections", () => {
   it("round-trips a Bun Hono runtime and keeps Node as the default", () => {
     const bun = entryFromFlags({ backend: "hono", runtime: "bun" });
+
     expect(bun.stack.runtime).toBe("bun");
     expect(entryFromFlags(flagsOf(bun.stack)).label).toBe(bun.label);
     expect(entryFromFlags({ backend: "hono" }).stack.runtime).toBe("node");
@@ -244,6 +261,7 @@ describe("Bun selections", () => {
 
   it("names the package manager separately from the command runner", () => {
     const flags = flagsOf(entryFromFlags({ backend: "hono" }).stack);
+
     expect(
       commandLine(commandWords(flags, "acme", "pnpm", verifiedAddons, "bun"))
     ).toContain("--package-manager bun");
@@ -263,8 +281,11 @@ describe("Bun selections", () => {
 describe("Effect mode", () => {
   it("round-trips mode through URLs and the CLI command", () => {
     const { stack } = entryFromFlags({ mode: "effect" });
+
     expect(stack.mode).toBe("effect");
+
     const flags = flagsOf(stack);
+
     expect(parseFlags(searchSchema.parse(flags)).mode).toBe("effect");
     expect(entryFromFlags(flags).stack).toStrictEqual(stack);
     expect(commandLine(commandWords(flags, "my-app", "pnpm"))).toContain(
@@ -281,6 +302,7 @@ describe("Effect mode", () => {
     });
 
     const next = outcome(stack, "database", null)?.entry.stack;
+
     expect(next?.mode).toBe("effect");
     expect(next?.database).toBeUndefined();
     expect(next?.orm).toBeUndefined();

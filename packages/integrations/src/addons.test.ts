@@ -92,6 +92,7 @@ describe("leaving out a default add-on removes only its own checks", () => {
     expect(left.setup).toStrictEqual(taken.setup);
 
     const leftPaths = new Set(left.files.map((file) => file.path));
+
     // Only the add-on's files go: those it owns, and the config files an integration writes for it, named after it.
     expect(
       taken.files
@@ -153,6 +154,7 @@ describe("leaving out a default add-on removes only its own checks", () => {
     // The workspace file loses catalog entries and nothing else.
     const [before, after] = [manifestOf(taken), manifestOf(left)];
     const { ready = "", ...scripts } = after.scripts;
+
     expect(before).toMatchObject({ ...after, scripts });
     expect([
       isSubsequence(

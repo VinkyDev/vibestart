@@ -59,6 +59,7 @@ describe("--list", () => {
 
   it("lists every kind and legal stack with current verification metadata", async () => {
     const { exitCode, output } = await run("--list");
+
     expect(exitCode).toBe(0);
     expect(output).toHaveProperty("ok", true);
     expect(output).toHaveProperty("kinds.length", registry.kinds.length);
@@ -97,7 +98,9 @@ describe("choosing a stack", () => {
     );
 
     expect(undecided.output).toHaveProperty("error.code", "incomplete-stack");
+
     const web = await run(...flags, "--framework", "spa", "--backend", "none");
+
     expect(web.output).toHaveProperty("stack.ui", "shadcn");
   });
 
@@ -136,15 +139,19 @@ describe("choosing a stack", () => {
     ];
 
     const selected = await run(...choices, "--testing", "e2e");
+
     expect(selected.exitCode).toBe(0);
     expect(selected.output).toHaveProperty("stack.testing", "e2e");
+
     const defaults = await run(...choices);
+
     expect(defaults.exitCode).toBe(0);
     expect(defaults.output).toHaveProperty("stack.testing", "playwright");
   });
 
   it("names the kinds left to decide, with their flags", async () => {
     const { exitCode, output } = await run("app", "--framework", "next");
+
     expect(exitCode).toBe(1);
     expect(output).toMatchObject({
       error: {
@@ -191,6 +198,7 @@ describe("choosing a stack", () => {
 
   it("rejects an unknown option and an unknown value", async () => {
     const typo = await run("--databse", "sqlite");
+
     expect(typo).toMatchObject({
       exitCode: 1,
       output: { error: { code: "invalid-option" } },
@@ -198,6 +206,7 @@ describe("choosing a stack", () => {
     expect(typo.message).toContain("Unknown option --databse.");
 
     const unknown = await run("--database", "oracle");
+
     expect(unknown.exitCode).toBe(1);
     expect(unknown.message).toContain(
       '--database is one of postgres, mysql, sqlite, mongodb, none; got "oracle"'
@@ -206,6 +215,7 @@ describe("choosing a stack", () => {
 
   it("rejects an add-on the registry does not offer", async () => {
     const { exitCode, message } = await run("--addons", "knip,eslint");
+
     expect(exitCode).toBe(1);
     expect(message).toContain(
       '--addons takes alchemy, knip, ultracite, or none; got "eslint"'
@@ -216,6 +226,7 @@ describe("choosing a stack", () => {
 describe("package manager and runtime flags", () => {
   it("defaults to pnpm and Node", async () => {
     const defaults = await run("default-api", ...restApi, "--dry-run");
+
     expect(defaults.output).toMatchObject({
       packageManager: "pnpm",
       stack: { runtime: "node" },
@@ -263,7 +274,9 @@ describe("package manager and runtime flags", () => {
       ok: false,
       error: { code: "illegal-stack" },
     });
+
     const unknown = await run("--package-manager", "yarn");
+
     expect(unknown.output).toMatchObject({
       ok: false,
       error: { code: "invalid-option" },
@@ -373,6 +386,7 @@ describe("creating a project", async () => {
 
   it("deploys with Docker only when asked", async () => {
     const target = path.join(root, "deployed");
+
     await expect(dryRunPaths(target)).resolves.not.toContain("Dockerfile");
     await expect(
       dryRunPaths(target, "--deployment", "docker")
@@ -449,6 +463,7 @@ describe("creating a project", async () => {
 
   it("adds an Expo app only when asked, alone or beside a server", async () => {
     const target = path.join(root, "mobile");
+
     await expect(dryRunPaths(target)).resolves.not.toContain(
       "apps/mobile/app.json"
     );
@@ -457,6 +472,7 @@ describe("creating a project", async () => {
     );
 
     const alone = await run(target, ...mobileOnly, "--dry-run");
+
     expect(alone.output).toMatchObject({ label: "expo", ok: true });
     await expect(
       run(target, ...mobileOnly, "--deployment", "docker", "--dry-run")
@@ -475,6 +491,7 @@ describe("creating a project", async () => {
   it("takes the default add-ons unless told otherwise, and stays verified without them", async () => {
     const target = path.join(root, "addons");
     const defaults = await run(target, ...restApi, "--dry-run");
+
     expect(defaults.output).toMatchObject({
       addons: ["knip", "ultracite"],
       ok: true,
@@ -489,7 +506,9 @@ describe("creating a project", async () => {
     );
 
     expect(ultracite.output).toMatchObject({ addons: ["ultracite"], ok: true });
+
     const knip = await run(target, ...restApi, "--addons", "knip", "--dry-run");
+
     expect(knip.output).toMatchObject({ addons: ["knip"], ok: true });
 
     const { output } = await run(
@@ -501,7 +520,9 @@ describe("creating a project", async () => {
     );
 
     expect(output).toMatchObject({ addons: [], ok: true });
+
     const result = z.object({ verification: z.unknown() });
+
     expect(result.parse(output).verification).toStrictEqual(
       result.parse(defaults.output).verification
     );
@@ -574,6 +595,7 @@ describe("Effect mode", () => {
 
   it("lists only adapted options in Effect mode", async () => {
     const result = await run("--list", "--mode", "effect");
+
     expect(result.exitCode).toBe(0);
 
     const output = listingSchema.parse(result.output);

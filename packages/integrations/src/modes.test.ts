@@ -96,6 +96,7 @@ describe("stack modes", () => {
   it("keeps existing recipes in standard mode", () => {
     const stack = { ...compose(registry, {}) };
     delete stack.mode;
+
     expect(
       createBlueprintSchema(registry).parse({ channel: "recommended", stack })
         .stack.mode
@@ -104,6 +105,7 @@ describe("stack modes", () => {
 
   it("offers both test runners with optional persistence, authentication, desktop, and mobile", () => {
     const { stacks } = resolve(registry, { mode: "effect" });
+
     expect(stacks).toHaveLength(240);
 
     for (const database of [undefined, "postgres", "sqlite"]) {
@@ -165,6 +167,7 @@ describe("stack modes", () => {
       );
 
       const files = output.files.map(({ path }) => path);
+
       expect(files).not.toContain("packages/db/src/index.ts");
       expect(files).not.toContain("packages/auth/src/index.ts");
       expect(files).not.toContain("apps/server/src/migrate.ts");
@@ -387,6 +390,7 @@ describe("stack modes", () => {
     { runtime: "workers" },
   ])("rejects unadapted choices in Effect mode: %j", (choice) => {
     const stack = { ...compose(registry, { mode: "effect" }), ...choice };
+
     expect(check(registry, stack).length).toBeGreaterThan(0);
   });
 

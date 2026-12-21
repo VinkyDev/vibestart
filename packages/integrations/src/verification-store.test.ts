@@ -43,7 +43,9 @@ describe("verification tasks", () => {
     expect(windows.map((task) => task.label).toSorted()).toStrictEqual(
       Object.keys(goldens).toSorted()
     );
+
     const linuxLabels = new Set(linux.map((task) => task.label));
+
     expect(
       windows.filter((task) => !linuxLabels.has(task.label))
     ).toStrictEqual([]);
@@ -71,6 +73,7 @@ describe(batchesOf, () => {
 
   it("shards Linux tasks by count and runs the Windows goldens on one runner", () => {
     const batches = batchesOf(tasks);
+
     expect(batches.map((batch) => batch.name)).toStrictEqual([
       ...Array.from({ length: 16 }, (_, shard) => `linux-${shard}`),
       "windows-0",
@@ -102,10 +105,13 @@ describe("the store layout", () => {
   it("reads back what it writes, and never rewrites a record", () => {
     const dir = tempDir();
     const hash = "a".repeat(64);
+
     expect(
       writeRecords(dir, new Map([[`linux/${hash}`, recordOf(hash)]]))
     ).toBe(1);
+
     const later = { ...recordOf(hash), seconds: 9 };
+
     expect(writeRecords(dir, new Map([[`linux/${hash}`, later]]))).toBe(0);
     expect(readRecords([dir])).toStrictEqual(
       new Map([[`linux/${hash}`, recordOf(hash)]])
@@ -119,6 +125,7 @@ describe("the store layout", () => {
       path.join(dir, "123", "results-linux-0"),
       new Map([[`windows/${hash}`, recordOf(hash)]])
     );
+
     expect([...readRecords([dir]).keys()]).toStrictEqual([`windows/${hash}`]);
   });
 
@@ -128,12 +135,14 @@ describe("the store layout", () => {
       dir,
       new Map([[`linux/${"c".repeat(64)}`, recordOf("d".repeat(64))]])
     );
+
     expect(() => readRecords([dir])).toThrow(/records fingerprint/u);
   });
 
   it("ignores files outside the layout", () => {
     const dir = tempDir();
     writeFileSync(path.join(dir, "README.md"), "store");
+
     expect(readRecords([dir]).size).toBe(0);
   });
 
@@ -141,6 +150,7 @@ describe("the store layout", () => {
     const dir = tempDir();
     const hash = "f".repeat(64);
     writeRecords(dir, new Map([[`linux/${hash}`, recordOf(hash)]]));
+
     expect([
       ...readRecords([path.join(dir, "absent"), dir]).keys(),
     ]).toStrictEqual([`linux/${hash}`]);
@@ -165,8 +175,11 @@ describe("records of the current output", () => {
     ]);
 
     const current = await currentRecords(records);
+
     expect([...current.keys()]).toStrictEqual([`linux/${hash}`]);
+
     const projection = await projectionOf(records);
+
     expect(projection.linux).toStrictEqual({ [task.label]: recordOf(hash) });
     expect(projection.windows).toStrictEqual({});
     expect(projection.coverage[task.packageManager][task.label]).toStrictEqual({
@@ -187,6 +200,7 @@ const planned = (packageManager: string) =>
 describe(pendingTasks, () => {
   it("runs every golden on both platforms", () => {
     const pnpm = new Set(planned("pnpm").map((task) => task.label));
+
     expect(
       Object.keys(goldens).filter((label) => !pnpm.has(label))
     ).toStrictEqual([]);
@@ -219,6 +233,7 @@ describe(pendingTasks, () => {
     );
 
     const projection = await projectionOf(records);
+
     await expect(pendingTasks(projection)).resolves.toStrictEqual([]);
 
     for (const packageManager of ["pnpm", "bun"] as const) {

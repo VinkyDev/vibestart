@@ -134,18 +134,24 @@ describe("project maintenance CLI", () => {
 
     writeText(cwd, "vibestart.jsonc", record);
     const project = projectSchema.parse(await readBlueprint(cwd));
+
     expect(project.blueprint.stack).not.toHaveProperty("mode");
+
     const snapshot = await currentSnapshot(project.name, project.blueprint);
+
     expect(snapshot.blueprint.stack).not.toHaveProperty("mode");
     expect(
       snapshot.files.find((file) => file.path === "vibestart.jsonc")?.content
     ).toContain('"mode": "standard"');
+
     const recipe = await loadRecipe(cwd);
+
     expect(recipe.stack.mode).toBe("standard");
   });
 
   it("lists capability IDs and descriptions without requiring JSON", async () => {
     const result = await capture("add", "--list");
+
     expect(result.exitCode).toBe(0);
     expect(result.output).toContain("knip — Knip");
     expect(result.output).toContain("ultracite — Ultracite");
@@ -155,6 +161,7 @@ describe("project maintenance CLI", () => {
 
   it("records the release and name that generated the project in vibestart.jsonc", async () => {
     const { cwd } = await fixture("pnpm", business("node"));
+
     await expect(loadRecipe(cwd)).resolves.toMatchObject({
       name: "business",
       version: runningVersion,
@@ -164,6 +171,7 @@ describe("project maintenance CLI", () => {
   it("shows doctor findings and distinguishes an offline lookup", async () => {
     const { cwd } = await fixture("pnpm", business("node"));
     const result = await capture("doctor", "--cwd", cwd, "--offline");
+
     expect(result.exitCode).toBe(1);
     expect(result.output).toContain(`Project template: ${runningVersion}`);
     expect(result.output).toContain(
@@ -181,6 +189,7 @@ describe("project maintenance CLI", () => {
       (readText(cwd, "vibestart.jsonc") ?? "").replace(/^.*"version".*$/mu, "")
     );
     const result = await run("doctor", "--cwd", cwd, "--offline");
+
     expect(result.exitCode).toBe(1);
     expect(result.output.error).toContain('records no "version"');
   });
@@ -204,8 +213,11 @@ describe("project maintenance CLI", () => {
       )
     );
     const result = await run("add", "knip", "--cwd", cwd, "--dry-run");
+
     expect(result.output.error).toContain("requires-upgrade");
+
     const doctor = await capture("doctor", "--cwd", cwd, "--offline");
+
     expect(doctor.output).not.toContain("package.json disagrees");
     expect(doctor.output).toContain(
       "not compared (--offline; release 0.0.1 comes from npm)"
@@ -243,6 +255,7 @@ describe("project maintenance CLI", () => {
     const { cwd } = await fixture("pnpm", business("node"));
     writeText(cwd, "Dockerfile", "FROM custom-business-image\n");
     const preview = await capture("add", "docker", "--cwd", cwd, "--dry-run");
+
     expect(preview.exitCode).toBe(1);
     expect(preview.output).toContain("Conflict: Dockerfile");
     expect(preview.output).toContain("Preview only; no files were written");
@@ -254,10 +267,13 @@ describe("project maintenance CLI", () => {
     writeText(cwd, "Dockerfile", "FROM custom-business-image\n");
     await commit(cwd);
     const applied = await capture("add", "docker", "--cwd", cwd, "--yes");
+
     expect(applied.exitCode).toBe(1);
     expect(applied.output).toContain("Conflict: Dockerfile");
     expect(applied.output).toContain("git restore -- <path>");
+
     const dockerfile = readText(cwd, "Dockerfile") ?? "";
+
     expect(dockerfile).toContain(
       "<<<<<<< project\nFROM custom-business-image\n======="
     );
@@ -298,10 +314,12 @@ describe("project maintenance CLI", () => {
     await commit(cwd);
 
     const applied = await run("add", "knip", "docker", "--cwd", cwd, "--yes");
+
     expect(applied.output.status).toBe("conflicts");
 
     const inspect = async () => await run("doctor", "--cwd", cwd, "--offline");
     const unresolved = await inspect();
+
     expect(unresolved).toMatchObject({
       exitCode: 1,
       output: { status: "attention" },
@@ -313,8 +331,11 @@ describe("project maintenance CLI", () => {
 
     writeText(cwd, "package.json", manifest);
     const remaining = await inspect();
+
     expect(remaining.output.conflicts).toStrictEqual(["Dockerfile"]);
+
     writeText(cwd, "Dockerfile", "FROM custom-business-image\n");
+
     await expect(inspect()).resolves.toMatchObject({
       exitCode: 0,
       output: { status: "healthy", conflicts: [] },
@@ -382,7 +403,9 @@ describe("project maintenance CLI", () => {
     );
 
     expect(result.output).toMatchObject({ ok: true, status: "needs-install" });
+
     const after = projectSchema.parse(await loadRecipe(cwd)).blueprint;
+
     expect(after.stack).toStrictEqual(before);
     expect(after.addons).toContain("alchemy");
     expect(readText(cwd, "alchemy.run.ts")).toContain("Alchemy.Stack");
@@ -393,6 +416,7 @@ describe("project maintenance CLI", () => {
     const { cwd } = await fixture("bun", business("bun"));
     const before = readText(cwd, "vibestart.jsonc");
     const result = await run("add", "knip", "--cwd", cwd, "--dry-run");
+
     expect(result.output).toMatchObject({ ok: true, status: "planned" });
     expect(readText(cwd, "vibestart.jsonc")).toBe(before);
     await expect(git(cwd, "status", "--porcelain")).resolves.toMatchObject({
@@ -442,11 +466,14 @@ describe("project maintenance CLI", () => {
 
   it("reports invalid flags and contradictory modes with exit 2", async () => {
     const result = await run("upgrade", "--no-install", "--full-check");
+
     expect(result).toMatchObject({
       exitCode: 2,
       output: { ok: false, exitCode: 2 },
     });
+
     const unknown = await run("upgrade", "--typo");
+
     expect(unknown.exitCode).toBe(2);
   });
 
@@ -454,6 +481,7 @@ describe("project maintenance CLI", () => {
     const { cwd } = await fixture("pnpm", business("node"));
     const before = readText(cwd, "package.json");
     const result = await run("add", "knip", "--cwd", cwd);
+
     expect(result.exitCode).toBe(2);
     expect(readText(cwd, "package.json")).toBe(before);
   });
@@ -467,6 +495,7 @@ describe("project maintenance CLI", () => {
     );
     await commit(cwd);
     const result = await run("upgrade", "--cwd", cwd, "--check");
+
     expect(result.output).toMatchObject({
       ok: true,
       status: "no-op",

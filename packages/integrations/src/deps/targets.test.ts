@@ -193,6 +193,7 @@ describe("where a pin moves", () => {
 
   it("moves Node.js to its newest LTS release, and its types to that major", async () => {
     const pins = [pin("node", "24.21.0"), pin("@types/node", "^24.13.6")];
+
     await expect(targetOf(pins, "node")).resolves.toBe("24.22.0");
     await expect(targetOf(pins, "@types/node")).resolves.toBe("^24.19.0");
   });
@@ -266,6 +267,7 @@ describe("where a pin moves", () => {
     );
 
     const behind = targets.filter(isBehind).map(({ target }) => target);
+
     expect(behind).toStrictEqual(["^44.5.1"]);
   });
 

@@ -82,6 +82,7 @@ describe(neighbours, () => {
 describe(groupNames, () => {
   it("names each page's group", () => {
     const names = groupNames(navGroups(tree));
+
     expect(names.get("/docs/concepts/frontend")).toBe("Concepts");
     expect(names.get("/docs/cli")).toBe("Reference");
   });

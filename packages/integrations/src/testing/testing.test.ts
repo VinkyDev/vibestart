@@ -92,6 +92,7 @@ describe("choosing the browser test runner", () => {
 
   it("runs the same journeys under either runner", () => {
     const e2e = journeysOf("e2e");
+
     expect(e2e.size).toBeGreaterThan(0);
     expect(e2e).toStrictEqual(journeysOf("playwright"));
   });

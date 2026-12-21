@@ -20,6 +20,7 @@ describe(stackPreview, () => {
   it("holds every project of the stack, each content once", async () => {
     const label = "spa-hono-orpc-postgres-better-auth-docker-e2e";
     const { contents, projects } = await stackPreview(label);
+
     expect(new Set(contents).size).toBe(contents.length);
 
     const expanded = Object.entries(projects).map(([key, preview]) => [

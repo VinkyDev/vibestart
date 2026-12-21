@@ -102,6 +102,7 @@ describe("generated test-server teardown", () => {
       });
 
       await vi.advanceTimersByTimeAsync(100);
+
       expect(completed).toBeFalsy();
       expect(h.taskkill).toHaveBeenCalledWith(
         "taskkill",
@@ -109,8 +110,10 @@ describe("generated test-server teardown", () => {
         { stdio: "ignore", timeout: 5000 }
       );
       expect(h.child.kill).toHaveBeenCalledTimes(status === 0 ? 0 : 1);
+
       h.exit();
       await stopped;
+
       expect(completed).toBeTruthy();
       expect(h.child.listenerCount("exit")).toBe(0);
     }
@@ -130,6 +133,7 @@ describe("generated test-server teardown", () => {
       return true;
     });
     await h.stop();
+
     expect(h.child.kill).toHaveBeenCalledOnce();
     expect(h.child.listenerCount("exit")).toBe(0);
   });
@@ -144,6 +148,7 @@ describe("generated test-server teardown", () => {
         expect(h.stop()).rejects.toMatchObject({ name: "AbortError" }),
         vi.advanceTimersByTimeAsync(5000),
       ]);
+
       expect(h.child.listenerCount("exit")).toBe(0);
       expect(h.child.listenerCount("error")).toBe(0);
     }
@@ -156,9 +161,11 @@ describe("generated test-server teardown", () => {
       const h = harness(platform);
       const stopped = h.stop();
       await vi.advanceTimersByTimeAsync(0);
+
       expect(h.kill).toHaveBeenCalledWith(-1234, "SIGTERM");
       expect(h.taskkill).not.toHaveBeenCalled();
       expect(h.timeout).toHaveBeenCalledWith(5000);
+
       h.exit();
       await stopped;
     }
@@ -171,12 +178,15 @@ describe("generated test-server teardown", () => {
       const h = harness(platform);
       const stopped = h.stop();
       await vi.advanceTimersByTimeAsync(5000);
+
       expect(h.kill.mock.calls).toStrictEqual([
         [-1234, "SIGTERM"],
         [-1234, "SIGKILL"],
       ]);
+
       h.exit();
       await stopped;
+
       expect(h.child.listenerCount("exit")).toBe(0);
     }
   );
@@ -188,6 +198,7 @@ describe("generated test-server teardown", () => {
       expect(h.stop()).rejects.toMatchObject({ name: "AbortError" }),
       vi.advanceTimersByTimeAsync(10_000),
     ]);
+
     expect(h.child.listenerCount("exit")).toBe(0);
     expect(h.child.listenerCount("error")).toBe(0);
   });
@@ -198,8 +209,11 @@ describe("generated test-server teardown", () => {
     h.kill.mockImplementation(() => {
       throw new Error("kill denied");
     });
+
     await expect(h.stop()).rejects.toThrow("kill denied");
+
     await vi.advanceTimersByTimeAsync(10_000);
+
     expect(h.child.listenerCount("exit")).toBe(0);
     expect(h.child.listenerCount("error")).toBe(0);
   });
@@ -210,6 +224,7 @@ describe("generated test-server teardown", () => {
       const h = harness();
       Object.assign(h.child, state);
       await h.stop();
+
       expect(h.taskkill).not.toHaveBeenCalled();
       expect(h.child.kill).not.toHaveBeenCalled();
       expect(h.child.listenerCount("exit")).toBe(0);

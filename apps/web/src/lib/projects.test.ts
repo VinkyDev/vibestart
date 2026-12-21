@@ -42,6 +42,7 @@ describe(loadProject, () => {
     vi.stubGlobal("fetch", fetch);
 
     await expect(loadProject(entry)).rejects.toThrow("Failed to fetch");
+
     const project = await loadProject(entry);
     const serialized = preview.projects[projectKey(verifiedAddons)];
 

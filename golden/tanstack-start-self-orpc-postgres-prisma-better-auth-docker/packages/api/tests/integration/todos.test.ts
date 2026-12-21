@@ -44,7 +44,9 @@ describe("todos", () => {
     await expect(
       client.todos.update({ completed: true, id: todo.id })
     ).resolves.toStrictEqual({ ...todo, completed: true });
+
     await client.todos.delete({ id: todo.id });
+
     await expect(client.todos.list()).resolves.toStrictEqual([]);
     await expect(client.todos.delete({ id: todo.id })).rejects.toMatchObject({
       code: "NOT_FOUND",

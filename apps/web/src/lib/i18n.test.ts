@@ -66,6 +66,7 @@ describe("messages", () => {
 
   it("words an invalid project name as Core does", () => {
     const name = "My App";
+
     expect(m.project_name_invalid({ max: maxProjectNameLength, name })).toBe(
       projectNameError(name)
     );

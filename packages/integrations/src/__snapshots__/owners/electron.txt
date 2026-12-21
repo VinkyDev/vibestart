@@ -8628,6 +8628,7 @@ describe("the packaged renderer", () => {
 describe("the API proxy", () => {
   it("matches a prefix on a path boundary", () => {
     const apiPaths = ["/api", "/rpc"];
+
     expect(isApiPath("/api", apiPaths)).toBeTruthy();
     expect(isApiPath("/rpc/todos/list", apiPaths)).toBeTruthy();
     expect(isApiPath("/apiary", apiPaths)).toBeFalsy();
@@ -8636,6 +8637,7 @@ describe("the API proxy", () => {
 
   it("keeps the path and query", () => {
     const url = new URL("https://app.localhost/rpc/todos?x=1");
+
     expect(rewriteToOrigin(url, "http://localhost:3000")).toBe(
       "http://localhost:3000/rpc/todos?x=1"
     );
@@ -8645,6 +8647,7 @@ describe("the API proxy", () => {
 describe("trust", () => {
   it("IPC and navigation are trusted from the renderer only", () => {
     const dev = "http://localhost:5173";
+
     expect(isTrustedUrl("https://app.localhost/settings")).toBeTruthy();
     expect(isTrustedUrl("http://localhost:5173/todos", dev)).toBeTruthy();
     expect(isTrustedUrl("http://localhost:5173/")).toBeFalsy();

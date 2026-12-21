@@ -24,6 +24,7 @@ overrides:
 describe("writing a pin", () => {
   it("rewrites a YAML pin, quoted or bare, and nothing else", () => {
     const moved = setPin(yaml, "@types/node", "^24.13.6", "^24.19.0");
+
     expect(setPin(moved, "vite-plus", "1.0.0", "1.1.0")).toBe(
       yaml
         .replace("^24.13.6", "^24.19.0")
@@ -33,6 +34,7 @@ describe("writing a pin", () => {
 
   it("rewrites an object literal's pin, keeping its quotes and comma", () => {
     const source = `  toolchain: {\n    "@types/node": "^24.13.6",\n    knip: "^6.38.0",\n  },`;
+
     expect(setPin(source, "knip", "^6.38.0", "^6.39.0")).toBe(
       source.replace("^6.38.0", "^6.39.0")
     );
@@ -68,6 +70,7 @@ describe("the pins of this repository and the projects it generates", () => {
 
   const only = (name: string) => {
     const [range, ...others] = pins.get(name) ?? [];
+
     expect(others).toStrictEqual([]);
 
     return range ?? "";
