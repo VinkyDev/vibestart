@@ -59,6 +59,7 @@ type Rule =
   | "tag ahead of latest"
   | "Node.js LTS"
   | "Node.js major"
+  | "@prisma/client"
   | "vite-plus"
   | "expo SDK";
 
@@ -177,6 +178,29 @@ const followers: ReadonlyMap<string, Follower> = new Map([
           .map(([version]) => version);
 
         return maxSatisfying(compatible, "*") ?? undefined;
+      },
+    },
+  ],
+  [
+    // The generated Prisma 7 templates run `prisma generate` / `prisma migrate` against `@prisma/client`.
+    // Keep `prisma` on `@prisma/client`'s major until the templates migrate to Prisma 8 contracts.
+    "prisma",
+    {
+      rule: "@prisma/client",
+      source: "@prisma/client",
+      version: (client, releases, cutoff) => {
+        const packument = releases.packument("prisma");
+
+        return (
+          maxSatisfying(
+            Object.keys(packument.versions).filter(
+              (candidate) =>
+                packument.versions[candidate]?.deprecated === undefined &&
+                isMature(packument, candidate, cutoff)
+            ),
+            `${major(client)}.x`
+          ) ?? undefined
+        );
       },
     },
   ],

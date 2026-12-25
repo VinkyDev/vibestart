@@ -60,6 +60,8 @@ const releases: Releases = {
   packument: (name) => {
     const found = {
       "@types/node": packument("26.1.0", ["24.13.6", "24.19.0", "26.0.0"]),
+      "@prisma/client": packument("7.10.1", ["7.10.0"]),
+      prisma: packument("8.0.1", ["7.10.0", "7.10.1"]),
       "drizzle-orm": packument("0.45.3", [
         "1.0.0-rc.4",
         "1.0.0-rc.5",
@@ -196,6 +198,13 @@ describe("where a pin moves", () => {
 
     await expect(targetOf(pins, "node")).resolves.toBe("24.22.0");
     await expect(targetOf(pins, "@types/node")).resolves.toBe("^24.19.0");
+  });
+
+  it("keeps prisma on @prisma/client's major instead of jumping to an incompatible major", async () => {
+    const pins = [pin("@prisma/client", "^7.10.0"), pin("prisma", "^7.10.0")];
+
+    await expect(targetOf(pins, "@prisma/client")).resolves.toBe("^7.10.1");
+    await expect(targetOf(pins, "prisma")).resolves.toBe("^7.10.1");
   });
 
   it("moves oxfmt, the vite core, and Vitest to the versions Vite+ runs", async () => {
