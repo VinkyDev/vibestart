@@ -273,37 +273,136 @@ const exactly = (labels: readonly string[]) =>
   `^(?:${labels.map(escapeRegExp).join("|")})$`;
 
 /**
- * Linux runs two stacks at a time across up to sixteen shards to bound concurrent builds and browser processes.
- * Windows runs its goldens one at a time on a single runner.
+ * Calibrated from CI verification logs so shards balance by work instead of stack count
+ * and workers run the heaviest stacks first.
+ */
+export const estimatedSeconds = ({ packageManager, stack }: Task) => {
+  let seconds = 25;
+
+  if (stack.mobile === "expo") {
+    seconds += 65;
+  }
+
+  if (stack.auth === "better-auth") {
+    seconds += 30;
+  }
+
+  if (stack.orm === "prisma") {
+    seconds += 25;
+  }
+
+  if (stack.framework === "next") {
+    seconds += 20;
+  } else if (stack.framework === "tanstack-start") {
+    seconds += 12;
+  }
+
+  if (stack.database === "mysql") {
+    seconds += 15;
+  } else if (stack.database === "postgres" || stack.database === "sqlite") {
+    seconds += 10;
+  }
+
+  if (stack.runtime === "workers") {
+    seconds += 12;
+  }
+
+  if (stack.framework !== undefined && stack.testing !== undefined) {
+    seconds += 12;
+  }
+
+  if (packageManager === "bun") {
+    seconds -= 25;
+  }
+
+  return Math.max(10, seconds);
+};
+
+/**
+ * Linux runs two stacks at a time across up to seventeen shards; Windows splits its goldens
+ * across up to three runners (17 + 3 = 20, matching GitHub's public-repo concurrency cap).
  */
 const capacity = {
-  linux: { jobs: 2, runner: "ubuntu-24.04", shards: 16 },
-  windows: { jobs: 1, runner: "windows-2025", shards: 1 },
-} satisfies Record<Platform, { jobs: number; runner: string; shards: number }>;
+  linux: { jobs: 2, runner: "ubuntu-24.04", shards: 17, stacksPerShard: 6 },
+  windows: { jobs: 1, runner: "windows-2025", shards: 3, stacksPerShard: 4 },
+} satisfies Record<
+  Platform,
+  { jobs: number; runner: string; shards: number; stacksPerShard: number }
+>;
 
-const stacksPerShard = 12;
-
-/** CI jobs for the tasks no record vouches for, `<platform>-<shard>`, each taking every n-th task in label order. */
+/** CI jobs for the tasks no record vouches for, `<platform>-<shard>`, balanced by estimated duration (LPT). */
 export const batchesOf = (pending: readonly Task[]) =>
   platforms.flatMap((platform) => {
-    const labels = pending
-      .flatMap((task) => (task.platform === platform ? [task.label] : []))
-      .toSorted();
+    const platformTasks = pending
+      .filter((task) => task.platform === platform)
+      .toSorted(
+        (a, b) =>
+          estimatedSeconds(b) - estimatedSeconds(a) ||
+          a.label.localeCompare(b.label)
+      );
 
-    const { jobs, runner, shards: maxShards } = capacity[platform];
+    if (platformTasks.length === 0) {
+      return [];
+    }
+
+    const {
+      jobs,
+      runner,
+      shards: maxShards,
+      stacksPerShard,
+    } = capacity[platform];
 
     const shards = Math.min(
       maxShards,
-      Math.ceil(labels.length / stacksPerShard)
+      Math.ceil(platformTasks.length / stacksPerShard)
     );
 
-    return Array.from({ length: shards }, (_, shard) => ({
-      jobs,
-      name: `${platform}-${shard}`,
-      pattern: exactly(
-        labels.filter((_label, order) => order % shards === shard)
-      ),
-      platform,
-      runner,
-    }));
+    const buckets: { load: number; tasks: Task[] }[] = Array.from(
+      { length: shards },
+      () => ({ load: 0, tasks: [] })
+    );
+
+    for (const task of platformTasks) {
+      let [lightest] = buckets;
+
+      for (const bucket of buckets) {
+        if (lightest === undefined || bucket.load < lightest.load) {
+          lightest = bucket;
+        }
+      }
+
+      if (lightest !== undefined) {
+        lightest.tasks.push(task);
+        lightest.load += estimatedSeconds(task);
+      }
+    }
+
+    return buckets.flatMap((bucket, shard) =>
+      bucket.tasks.length === 0
+        ? []
+        : [
+            {
+              browser: bucket.tasks.some(
+                ({ stack }) =>
+                  stack.framework !== undefined && stack.testing !== undefined
+              ),
+              jobs,
+              mongodb: bucket.tasks.some(
+                ({ stack }) => stack.database === "mongodb"
+              ),
+              mysql: bucket.tasks.some(
+                ({ stack }) => stack.database === "mysql"
+              ),
+              name: `${platform}-${shard}`,
+              pattern: exactly(
+                bucket.tasks.map((task) => task.label).toSorted()
+              ),
+              platform,
+              postgres: bucket.tasks.some(
+                ({ stack }) => stack.database === "postgres"
+              ),
+              runner,
+            },
+          ]
+    );
   });
