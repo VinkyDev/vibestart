@@ -15,6 +15,27 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Skips plan/studio/effect when changed paths cannot affect them (fails open on unknown paths or diff errors).
+  # Also prevents CLI-only release commits from racing a prior merge's `record` push and re-running all stacks.
+  changes:
+    name: Changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      effect: ${{ steps.detect.outputs.effect }}
+      plan: ${{ steps.detect.outputs.plan }}
+      studio: ${{ steps.detect.outputs.studio }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          sparse-checkout: .github/scripts
+      - id: detect
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: node .github/scripts/ci-changes.mjs
+
   check:
     name: check & knip
     runs-on: ubuntu-24.04
@@ -55,6 +76,8 @@ jobs:
 
   # The tasks whose current output no record vouches for, in the store or in this branch's earlier runs.
   plan:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.plan != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -226,6 +249,8 @@ jobs:
 
   studio:
     name: Studio modes
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.studio != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -285,6 +310,8 @@ jobs:
 
   effect:
     name: Effect golden Docker
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.effect != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     services:
@@ -307,12 +334,19 @@ jobs:
       DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v3
       - uses: ./.github/actions/setup-ci-deps
         with:
           install: false
       # Goldens keep pure generator output without release-age exclusions; restore them for the container's frozen install.
       - run: rm pnpm-lock.yaml && vp install --lockfile-only
-      - run: docker build --tag effect-golden .
+      - uses: docker/build-push-action@v6
+        with:
+          context: golden/spa-effect-http-effect-rpc-postgres-better-auth-docker-e2e
+          load: true
+          tags: effect-golden
+          cache-from: type=gha,scope=effect-golden
+          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,scope=effect-golden,mode=max' || '' }}
       - name: Smoke test the production image
         run: |
           mkdir -p apps/web/.e2e
@@ -355,21 +389,27 @@ jobs:
           include-hidden-files: true
           if-no-files-found: ignore
 
-  # The one required check: every job passed, and verify ran every planned task or had none.
+  # The one required check: every job passed or was explicitly skipped by `changes`, and verify ran every planned task or had none.
   ci:
     if: always()
-    needs: [check, test, test-integrations, plan, verify, effect, studio]
+    needs:
+      [changes, check, test, test-integrations, plan, verify, effect, studio]
     runs-on: ubuntu-24.04
     steps:
       - run: |
-          test "$STUDIO" = success
-          test "$EFFECT" = success
+          test "$CHANGES" = success
           test "$CHECK" = success
           test "$TEST" = success
           test "$TEST_INTEGRATIONS" = success
-          test "$PLAN" = success
+          test "$STUDIO" = success || { test "$STUDIO" = skipped && test "$GATE_STUDIO" = false; }
+          test "$EFFECT" = success || { test "$EFFECT" = skipped && test "$GATE_EFFECT" = false; }
+          test "$PLAN" = success || { test "$PLAN" = skipped && test "$GATE_PLAN" = false; }
           test "$VERIFY" = success || test "$VERIFY" = skipped
         env:
+          CHANGES: ${{ needs.changes.result }}
+          GATE_STUDIO: ${{ needs.changes.outputs.studio }}
+          GATE_EFFECT: ${{ needs.changes.outputs.effect }}
+          GATE_PLAN: ${{ needs.changes.outputs.plan }}
           STUDIO: ${{ needs.studio.result }}
           EFFECT: ${{ needs.effect.result }}
           CHECK: ${{ needs.check.result }}
