@@ -2,6 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import type { ServerResponse } from "node:http";
 import path from "node:path";
 
+import { limitAsync } from "es-toolkit/promise";
 import type { Connect, Plugin } from "vite-plus";
 import { runnerImport } from "vite-plus";
 
@@ -10,6 +11,9 @@ import type * as Stacks from "./stacks.ts";
 
 const moduleId = "virtual:vibestart";
 const resolved = `\0${moduleId}`;
+const previewWriteConcurrency = 8;
+
+const onDemandPreviews = () => process.env.VIBESTART_ON_DEMAND_PREVIEWS === "1";
 
 export const importStacks = async () => {
   const imported = await runnerImport<typeof Stacks>("/plugin/stacks.ts", {
@@ -44,61 +48,71 @@ export const vibestart = (): Plugin => {
     }
   };
 
+  const attachPreviewMiddleware = (
+    base: string,
+    middlewares: Connect.Server
+  ) => {
+    const fileAt = async (url: string) => {
+      const loaded = await loadStacks();
+
+      if (url === `${base}${loaded.blueprintSchema.path}`) {
+        return loaded.blueprintSchema.source;
+      }
+
+      const label = loaded.stackLabels.find(
+        (candidate) => url === `${base}${previewPath(candidate)}`
+      );
+
+      return label === undefined
+        ? undefined
+        : JSON.stringify(await loaded.stackPreview(label));
+    };
+
+    const serveFile = async (
+      url: string | undefined,
+      response: ServerResponse,
+      next: Connect.NextFunction
+    ) => {
+      // Every file this plugin serves is JSON; other requests skip loading the generator.
+      if (url?.startsWith(base) !== true || !url.endsWith(".json")) {
+        next();
+
+        return;
+      }
+
+      let file: string | undefined;
+
+      try {
+        file = await fileAt(url);
+      } catch (error) {
+        next(error);
+
+        return;
+      }
+
+      if (file === undefined) {
+        next();
+
+        return;
+      }
+
+      response.setHeader("Content-Type", "application/json");
+      response.end(file);
+    };
+
+    middlewares.use((request, response, next) => {
+      void serveFile(request.url, response, next);
+    });
+  };
+
   return {
+    configurePreviewServer: (server) => {
+      if (onDemandPreviews()) {
+        attachPreviewMiddleware(server.config.base, server.middlewares);
+      }
+    },
     configureServer: (server) => {
-      const { base } = server.config;
-
-      const fileAt = async (url: string) => {
-        const loaded = await loadStacks();
-
-        if (url === `${base}${loaded.blueprintSchema.path}`) {
-          return loaded.blueprintSchema.source;
-        }
-
-        const label = loaded.stackLabels.find(
-          (candidate) => url === `${base}${previewPath(candidate)}`
-        );
-
-        return label === undefined
-          ? undefined
-          : JSON.stringify(await loaded.stackPreview(label));
-      };
-
-      const serveFile = async (
-        url: string | undefined,
-        response: ServerResponse,
-        next: Connect.NextFunction
-      ) => {
-        // Every file this plugin serves is JSON; other requests skip loading the generator.
-        if (url?.startsWith(base) !== true || !url.endsWith(".json")) {
-          next();
-
-          return;
-        }
-
-        let file: string | undefined;
-
-        try {
-          file = await fileAt(url);
-        } catch (error) {
-          next(error);
-
-          return;
-        }
-
-        if (file === undefined) {
-          next();
-
-          return;
-        }
-
-        response.setHeader("Content-Type", "application/json");
-        response.end(file);
-      };
-
-      server.middlewares.use((request, response, next) => {
-        void serveFile(request.url, response, next);
-      });
+      attachPreviewMiddleware(server.config.base, server.middlewares);
     },
     async generateBundle() {
       const loaded = await loadStacks();
@@ -113,15 +127,21 @@ export const vibestart = (): Plugin => {
         this.error("Stack previews require a build output directory.");
       }
 
+      if (onDemandPreviews()) {
+        this.info("Skipped writing static stack previews (on-demand mode).");
+
+        return;
+      }
+
       const started = performance.now();
       const loaded = await loadStacks();
       await mkdir(path.join(dir, previewDirectory), { recursive: true });
 
       let bytes = 0;
 
-      for (const label of loaded.stackLabels) {
+      // Bound concurrent preview generation and file writes to keep peak memory in check.
+      const writePreview = limitAsync(async (label: string) => {
         try {
-          // Write each preview before generating the next to keep peak memory bounded.
           const preview = JSON.stringify(await loaded.stackPreview(label));
           await writeFile(path.join(dir, previewPath(label)), preview);
           bytes += Buffer.byteLength(preview);
@@ -130,7 +150,9 @@ export const vibestart = (): Plugin => {
             cause: error,
           });
         }
-      }
+      }, previewWriteConcurrency);
+
+      await Promise.all(loaded.stackLabels.map(writePreview));
 
       const seconds = ((performance.now() - started) / 1000).toFixed(1);
       this.info(
