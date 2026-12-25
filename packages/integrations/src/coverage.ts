@@ -111,18 +111,6 @@ export interface Candidate {
   readonly facets: Facets;
 }
 
-const gainOf = (candidate: Candidate, pending: ReadonlySet<string>) => {
-  let gain = 0;
-
-  for (const facet of candidate.facets) {
-    if (pending.has(facet)) {
-      gain += 1;
-    }
-  }
-
-  return gain;
-};
-
 /**
  * The candidates to run so that every facet of every candidate has a pass: the `pinned` ones that have none, then,
  * greedily, the one that covers the most facets still uncovered, the first label on a tie. `passed` labels already
@@ -134,49 +122,93 @@ export const coverPlan = (
   pinned: ReadonlySet<string> = new Set()
 ) => {
   const ordered = candidates.toSorted((a, b) => a.label.localeCompare(b.label));
-  const pending = new Set(ordered.flatMap(({ facets }) => [...facets]));
+  const facetIds = new Map<string, number>();
+  const facetCandidates: number[][] = [];
+  const candidateFacets: number[][] = [];
+  const gains = new Int32Array(ordered.length);
 
-  const take = (candidate: Candidate) => {
+  for (const [candidateIndex, candidate] of ordered.entries()) {
+    const ids: number[] = [];
+
     for (const facet of candidate.facets) {
-      pending.delete(facet);
+      let id = facetIds.get(facet);
+
+      if (id === undefined) {
+        id = facetCandidates.length;
+        facetIds.set(facet, id);
+        facetCandidates.push([]);
+      }
+
+      facetCandidates[id]?.push(candidateIndex);
+      ids.push(id);
     }
+
+    candidateFacets.push(ids);
+    gains[candidateIndex] = ids.length;
+  }
+
+  const pending = new Uint8Array(facetCandidates.length).fill(1);
+  let remaining = facetCandidates.length;
+
+  const take = (candidateIndex: number) => {
+    let covered = 0;
+
+    for (const id of candidateFacets[candidateIndex] ?? []) {
+      if (pending[id] === 0) {
+        continue;
+      }
+
+      pending[id] = 0;
+      covered += 1;
+
+      for (const owner of facetCandidates[id] ?? []) {
+        gains[owner] = (gains[owner] ?? 0) - 1;
+      }
+    }
+
+    return covered;
   };
 
-  for (const candidate of ordered.filter(({ label }) => passed.has(label))) {
-    take(candidate);
+  for (const [index, { label }] of ordered.entries()) {
+    if (passed.has(label)) {
+      remaining -= take(index);
+    }
   }
 
-  const chosen = ordered.filter(
-    ({ label }) => pinned.has(label) && !passed.has(label)
-  );
+  const chosen: string[] = [];
 
-  for (const candidate of chosen) {
-    take(candidate);
+  for (const [index, { label }] of ordered.entries()) {
+    if (pinned.has(label) && !passed.has(label)) {
+      chosen.push(label);
+      remaining -= take(index);
+    }
   }
 
-  while (pending.size > 0) {
-    let best: Candidate | undefined;
+  while (remaining > 0) {
+    let bestIndex = -1;
     let bestGain = 0;
 
-    for (const candidate of ordered) {
-      const gain = gainOf(candidate, pending);
+    for (let index = 0; index < ordered.length; index += 1) {
+      const gain = gains[index] ?? 0;
 
       if (gain > bestGain) {
-        best = candidate;
+        bestIndex = index;
         bestGain = gain;
       }
     }
+
+    const best = bestIndex === -1 ? undefined : ordered[bestIndex];
 
     // Each pending facet belongs to some candidate, so one always gains.
     if (best === undefined) {
       throw new Error("A pending facet belongs to no candidate");
     }
 
-    chosen.push(best);
-    take(best);
+    chosen.push(best.label);
+    remaining -= take(bestIndex);
   }
 
-  return chosen.map(({ label }) => label);
+  return chosen;
 };
 
 /**
@@ -191,8 +223,23 @@ export const coveredBy = (
     .filter(({ label }) => passed.has(label))
     .toSorted((a, b) => a.label.localeCompare(b.label));
 
-  const vouched = new Set(witnesses.flatMap(({ facets }) => [...facets]));
+  const facetWitnesses = new Map<string, number[]>();
+
+  for (const [witnessIndex, witness] of witnesses.entries()) {
+    for (const facet of witness.facets) {
+      let owners = facetWitnesses.get(facet);
+
+      if (owners === undefined) {
+        owners = [];
+        facetWitnesses.set(facet, owners);
+      }
+
+      owners.push(witnessIndex);
+    }
+  }
+
   const result = new Map<string, string>();
+  const shared = new Int32Array(witnesses.length);
 
   for (const candidate of candidates) {
     if (passed.has(candidate.label)) {
@@ -200,21 +247,40 @@ export const coveredBy = (
       continue;
     }
 
-    if (![...candidate.facets].every((facet) => vouched.has(facet))) {
+    let covered = true;
+
+    for (const facet of candidate.facets) {
+      if (!facetWitnesses.has(facet)) {
+        covered = false;
+        break;
+      }
+    }
+
+    if (!covered) {
       continue;
     }
 
-    let best: Candidate | undefined;
-    let bestShared = -1;
+    shared.fill(0);
 
-    for (const witness of witnesses) {
-      const shared = gainOf(witness, candidate.facets);
-
-      if (shared > bestShared) {
-        best = witness;
-        bestShared = shared;
+    for (const facet of candidate.facets) {
+      for (const witnessIndex of facetWitnesses.get(facet) ?? []) {
+        shared[witnessIndex] = (shared[witnessIndex] ?? 0) + 1;
       }
     }
+
+    let bestIndex = -1;
+    let bestShared = -1;
+
+    for (let index = 0; index < witnesses.length; index += 1) {
+      const count = shared[index] ?? 0;
+
+      if (count > bestShared) {
+        bestIndex = index;
+        bestShared = count;
+      }
+    }
+
+    const best = bestIndex === -1 ? undefined : witnesses[bestIndex];
 
     if (best !== undefined) {
       result.set(candidate.label, best.label);

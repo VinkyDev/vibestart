@@ -4,7 +4,7 @@ import oxfmt from "ultracite/oxfmt";
 import { describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
 
-import type { Generation } from "@vibestart/core";
+import type { Generation, Stack } from "@vibestart/core";
 import { defaultAddons, generate } from "@vibestart/core";
 
 import { formatWithProjectConfig } from "#/oxfmt.ts";
@@ -75,13 +75,37 @@ const canonical = async (filePath: string, content: string) => {
   return code;
 };
 
+// Each stack is tested against three add-on removals, so generate its full baseline once.
+const fullGenerations = new Map<Stack, ReturnType<typeof generate>>();
+
+const fullGeneration = async (stack: Stack) => {
+  let pending = fullGenerations.get(stack);
+
+  if (pending === undefined) {
+    pending = generate(registry, verifiedBlueprint(stack), {
+      name: verifiedName,
+    });
+    fullGenerations.set(stack, pending);
+  }
+
+  try {
+    return await pending;
+  } catch (error) {
+    if (fullGenerations.get(stack) === pending) {
+      fullGenerations.delete(stack);
+    }
+
+    throw error;
+  }
+};
+
 // `stacks verify` runs each stack with the default add-ons, so leaving one out must leave every other check as it was.
 describe("leaving out a default add-on removes only its own checks", () => {
   it.each(cases)("$label", async ({ removed, stack }) => {
     const full = verifiedBlueprint(stack);
 
     const [taken, left] = await Promise.all([
-      generate(registry, full, { name: verifiedName }),
+      fullGeneration(stack),
       generate(
         registry,
         { ...full, addons: full.addons.filter((id) => !removed.includes(id)) },

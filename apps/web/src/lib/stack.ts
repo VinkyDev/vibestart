@@ -124,12 +124,17 @@ const applied = (choices: Choices, changes: readonly Change[]): Choices => ({
   ...Object.fromEntries(changes.map((change) => [change.kind, change.to])),
 });
 
+const entryKinds = ["mode", ...decisions] as const;
+
+const entryKey = (choices: Choices) =>
+  entryKinds.map((kind) => choices[kind] ?? "").join("\0");
+
+const entriesByKey = new Map(
+  stacks.map((entry) => [entryKey(decisionsOf(entry.stack)), entry])
+);
+
 const entryOf = (choices: Choices): StackEntry => {
-  const entry = stacks.find((candidate) =>
-    ["mode", ...decisions].every(
-      (kind) => (candidate.stack[kind] ?? null) === (choices[kind] ?? null)
-    )
-  );
+  const entry = entriesByKey.get(entryKey(choices));
 
   if (entry === undefined) {
     throw new Error(

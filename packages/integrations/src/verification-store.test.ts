@@ -79,12 +79,16 @@ describe(batchesOf, () => {
       "windows-0",
     ]);
 
+    const matchers = batches.map((batch) => ({
+      platform: batch.platform,
+      pattern: new RegExp(batch.pattern, "u"),
+    }));
+
     for (const task of tasks) {
       expect(
-        batches.filter(
+        matchers.filter(
           (batch) =>
-            batch.platform === task.platform &&
-            new RegExp(batch.pattern, "u").test(task.label)
+            batch.platform === task.platform && batch.pattern.test(task.label)
         )
       ).toHaveLength(1);
     }
