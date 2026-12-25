@@ -20,6 +20,7 @@ import {
   batchesOf,
   cloneStore,
   currentRecords,
+  estimatedSeconds,
   pendingTasks,
   projectionOf,
   readRecords,
@@ -189,7 +190,13 @@ const verifyTasks = async (
     }
   }, workers);
 
-  const results = await Promise.all(selected.map(verify));
+  const ordered = selected.toSorted(
+    (a, b) =>
+      estimatedSeconds(b) - estimatedSeconds(a) ||
+      a.label.localeCompare(b.label)
+  );
+
+  const results = await Promise.all(ordered.map(verify));
   const passed = results.filter(Boolean).length;
   print(`${passed} of ${selected.length} stacks pass`);
 

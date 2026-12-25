@@ -93,7 +93,7 @@ jobs:
     services:
       postgres:
         # Service containers run only on Linux, and an empty image starts none; Windows uses the image's own PostgreSQL.
-        image: ${{ matrix.platform == 'linux' && 'postgres:18' || '' }}
+        image: ${{ matrix.platform == 'linux' && matrix.postgres && 'postgres:18' || '' }}
         env:
           POSTGRES_PASSWORD: postgres
         ports:
@@ -104,7 +104,7 @@ jobs:
           --health-timeout 5s
           --health-retries 15
       mysql:
-        image: ${{ matrix.platform == 'linux' && 'mysql:8.4' || '' }}
+        image: ${{ matrix.platform == 'linux' && matrix.mysql && 'mysql:8.4' || '' }}
         env:
           MYSQL_ROOT_PASSWORD: mysql
         ports:
@@ -115,7 +115,7 @@ jobs:
           --health-timeout 5s
           --health-retries 30
       mongodb:
-        image: ${{ matrix.platform == 'linux' && 'mongo:8' || '' }}
+        image: ${{ matrix.platform == 'linux' && matrix.mongodb && 'mongo:8' || '' }}
         env:
           # SERVER-125742: until hosted kernels have the rseq fix, glibc owns rseq so MongoDB uses safe per-thread caches.
           GLIBC_TUNABLES: glibc.pthread.rseq=1
@@ -135,13 +135,35 @@ jobs:
         with:
           cache-namespace: verify
           save-cache: ${{ github.ref == 'refs/heads/main' && (matrix.name == 'linux-0' || matrix.name == 'windows-0') }}
+      # Overlap Chromium system libraries with Bun and Playwright cache setup on Linux shards that run browser tests.
+      - if: runner.os == 'Linux' && matrix.browser
+        name: Start installing Chromium system dependencies
+        run: |
+          printf '%s\n' 'https://mirrors.kernel.org/ubuntu/' | sudo tee -a /etc/apt/apt-mirrors.txt > /dev/null
+          (
+            set +e
+            cd apps/web && vp exec playwright install-deps chromium
+            echo "$?" > "$RUNNER_TEMP/browser-deps-status"
+          ) > "$RUNNER_TEMP/browser-deps.log" 2>&1 < /dev/null &
       - uses: oven-sh/setup-bun@v2.2.0
         with:
           bun-version: 1.5.0
-      - if: runner.os == 'Linux'
+      - if: matrix.browser
+        name: Resolve Playwright version
+        id: playwright
+        run: |
+          version=$(node -p "require('./apps/web/node_modules/@playwright/test/package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - if: matrix.browser
+        name: Restore Playwright Chromium
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
+      - if: runner.os == 'Linux' && matrix.postgres
         run: echo "STACKS_POSTGRES_URL=postgres://postgres:postgres@localhost:5432/postgres" >> "$GITHUB_ENV"
       # The Windows image ships PostgreSQL as a disabled service, superuser `postgres` with password `root`.
-      - if: runner.os == 'Windows'
+      - if: runner.os == 'Windows' && matrix.postgres
         name: Start PostgreSQL
         shell: pwsh
         run: |
@@ -151,7 +173,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "PostgreSQL is not accepting connections" }
           "STACKS_POSTGRES_URL=postgres://postgres:root@localhost:5432/postgres" >> $env:GITHUB_ENV
       # Service containers run only on Linux, so Windows installs MySQL; root's password matches the container's.
-      - if: runner.os == 'Windows'
+      - if: runner.os == 'Windows' && matrix.mysql
         name: Start MySQL
         id: mysql
         uses: shogo82148/actions-setup-mysql@v1
@@ -159,7 +181,7 @@ jobs:
           mysql-version: "8.4"
           root-password: mysql
       # Full caching_sha2_password authentication over TLS primes the cache used by local test connections.
-      - if: runner.os == 'Windows'
+      - if: runner.os == 'Windows' && matrix.mysql
         name: Check MySQL authentication over TLS
         shell: pwsh
         env:
@@ -170,16 +192,20 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "MySQL TLS authentication failed" }
           "STACKS_MYSQL_URL=mysql://root:mysql@127.0.0.1:3306/mysql" >> $env:GITHUB_ENV
       # MongoDB listens on localhost:27017 without auth, as the Linux container does; stacks use STACKS_MONGODB_URL's default.
-      - if: runner.os == 'Windows'
+      - if: runner.os == 'Windows' && matrix.mongodb
         # The Windows image ships MongoDB 7.0, the newest this action starts there; Linux runs mongo:8.
         name: Start MongoDB
         uses: ankane/setup-mongodb@v1
         with:
           mongodb-version: "7.0"
-      # Chromium's system libraries. Each project's own runner installs the browser build its version needs.
-      - if: runner.os == 'Linux'
-        uses: ./.github/actions/browser-deps
+      - if: runner.os == 'Linux' && matrix.browser
+        name: Finish installing Chromium system dependencies
         timeout-minutes: 10
+        run: |
+          for _ in $(seq 580); do test -s "$RUNNER_TEMP/browser-deps-status" && break; sleep 1; done
+          cat "$RUNNER_TEMP/browser-deps.log"
+          test -s "$RUNNER_TEMP/browser-deps-status" || { echo "::error::browser-deps did not finish"; exit 1; }
+          exit "$(cat "$RUNNER_TEMP/browser-deps-status")"
       - run: vp run stacks verify "$PATTERN" --jobs "$JOBS" --out "$RUNNER_TEMP/stacks"
         env:
           PATTERN: ${{ matrix.pattern }}

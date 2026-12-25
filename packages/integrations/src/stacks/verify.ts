@@ -56,21 +56,68 @@ const browserRunners = new Map([
   ["playwright", playwright],
 ]);
 
-/**
- * The README's first-run step for e2e tests. The project's own runner installs the browser, because the
- * build it needs follows the version that project resolved, which can trail the latest release.
- */
-const browserInstall = (stack: Stack) => {
-  const runner =
-    stack.framework === undefined || stack.testing === undefined
-      ? undefined
-      : browserRunners.get(stack.testing);
+const browserInstaller = (stack: Stack) =>
+  stack.framework === undefined || stack.testing === undefined
+    ? undefined
+    : browserRunners.get(stack.testing)?.installer;
 
-  return runner === undefined
-    ? []
-    : [
-        `cd ${path.join("apps", "web")} && vp exec ${runner.installer} install chromium && cd ${path.join("..", "..")}`,
-      ];
+const runCommand = async (
+  command: string,
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+  log: number
+) => {
+  const child = spawn(command, {
+    cwd,
+    env,
+    shell: true,
+    stdio: ["ignore", log, log],
+  });
+
+  await once(child, "exit");
+
+  return child.exitCode === 0;
+};
+
+// Serialize and deduplicate Chromium installs per runner within a verify shard so concurrent workers
+// do not race writing the shared browser cache or re-spawn the installer for every stack.
+const installedBrowsers = new Map<string, Promise<void>>();
+
+const ensureBrowserInstalled = async (
+  dir: string,
+  installer: string,
+  env: NodeJS.ProcessEnv,
+  log: number
+) => {
+  let pending = installedBrowsers.get(installer);
+
+  if (pending === undefined) {
+    pending = (async () => {
+      const ok = await runCommand(
+        `vp exec ${installer} install chromium`,
+        path.join(dir, "apps", "web"),
+        env,
+        log
+      );
+
+      if (!ok) {
+        throw new Error(`Failed to install Chromium via ${installer}`);
+      }
+    })();
+    installedBrowsers.set(installer, pending);
+  }
+
+  try {
+    await pending;
+
+    return true;
+  } catch {
+    if (installedBrowsers.get(installer) === pending) {
+      installedBrowsers.delete(installer);
+    }
+
+    return false;
+  }
 };
 
 export const verifyStack = async ({
@@ -103,23 +150,28 @@ export const verifyStack = async ({
   const log = openSync(logFile, "w");
   const started = Date.now();
 
-  const commands = [
+  const env = {
+    ...projectEnv,
+    E2E_TEST_PORT: String(firstTestPort + worker * 2),
+  };
+
+  const setupCommands = [
     "git init -q",
     ...generation.setup.map((command) => command.run),
-    ...browserInstall(stack),
-    `${packageManager} run ready`,
   ];
 
-  const child = spawn(commands.join(" && "), {
-    cwd: dir,
-    env: { ...projectEnv, E2E_TEST_PORT: String(firstTestPort + worker * 2) },
-    shell: true,
-    stdio: ["ignore", log, log],
-  });
+  const installer = browserInstaller(stack);
+  let passed = await runCommand(setupCommands.join(" && "), dir, env, log);
 
-  await once(child, "exit");
+  if (passed && installer !== undefined) {
+    passed = await ensureBrowserInstalled(dir, installer, env, log);
+  }
+
+  if (passed) {
+    passed = await runCommand(`${packageManager} run ready`, dir, env, log);
+  }
+
   closeSync(log);
-  const passed = child.exitCode === 0;
   const seconds = Math.round((Date.now() - started) / 1000);
 
   if (!passed) {

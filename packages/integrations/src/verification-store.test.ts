@@ -71,12 +71,14 @@ describe(batchesOf, () => {
     expect(batchesOf([])).toStrictEqual([]);
   });
 
-  it("shards Linux tasks by count and runs the Windows goldens on one runner", () => {
+  it("shards Linux tasks across up to 17 runners and Windows goldens across up to 3", () => {
     const batches = batchesOf(tasks);
 
     expect(batches.map((batch) => batch.name)).toStrictEqual([
-      ...Array.from({ length: 16 }, (_, shard) => `linux-${shard}`),
+      ...Array.from({ length: 17 }, (_, shard) => `linux-${shard}`),
       "windows-0",
+      "windows-1",
+      "windows-2",
     ]);
 
     const matchers = batches.map((batch) => ({
@@ -92,6 +94,27 @@ describe(batchesOf, () => {
         )
       ).toHaveLength(1);
     }
+  });
+
+  it("records only the databases and browser dependencies each shard needs", () => {
+    const sqliteOnly = linux.find(
+      ({ stack }) =>
+        stack.database === "sqlite" && stack.framework === undefined
+    );
+
+    if (sqliteOnly === undefined) {
+      throw new Error("Expected a standalone SQLite task");
+    }
+
+    expect(batchesOf([sqliteOnly])).toMatchObject([
+      {
+        browser: false,
+        mongodb: false,
+        mysql: false,
+        name: "linux-0",
+        postgres: false,
+      },
+    ]);
   });
 
   it("runs a handful of Linux tasks on one runner", () => {
