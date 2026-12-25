@@ -1,0 +1,122 @@
+name: Setup CI dependencies
+description: Install Vite+ and workspace dependencies with clean, contention-free caches
+inputs:
+  install:
+    description: Set to "false" to install Vite+ only, without restoring pnpm store or running vp install
+    required: false
+    default: "true"
+  install-args:
+    description: Optional arguments passed to `vp install` (for example workspace filters)
+    required: false
+    default: ""
+  cache-namespace:
+    description: Cache namespace for the pnpm store (keeps workspace and verify stores separate)
+    required: false
+    default: "workspace"
+  save-cache:
+    description: Set to "true" on at most one job per key to save caches without reservation races
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve Vite+ toolchain versions
+      id: vp
+      shell: bash
+      run: |
+        version=$(sed -nE 's/^  vite-plus: ([0-9][^ ]*)$/\1/p' pnpm-workspace.yaml)
+        node=$(node -p "require('./package.json').engines.node" 2>/dev/null || sed -nE 's/.*"node": "([^"]+)".*/\1/p' package.json)
+        pnpm=$(node -p "require('./package.json').packageManager" 2>/dev/null || sed -nE 's/.*"packageManager": "([^"]+)".*/\1/p' package.json)
+        if [[ "$RUNNER_OS" == "Windows" ]]; then
+          home="$(cygpath -w "$LOCALAPPDATA/vite-plus")"
+        else
+          home="$HOME/.local/share/vite-plus"
+        fi
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+        echo "node=$node" >> "$GITHUB_OUTPUT"
+        echo "pnpm=$pnpm" >> "$GITHUB_OUTPUT"
+        echo "home=$home" >> "$GITHUB_OUTPUT"
+
+    - name: Restore Vite+ toolchain
+      id: vp_cache
+      if: steps.vp.outputs.version != ''
+      uses: actions/cache/restore@v6.1.0
+      with:
+        path: ${{ steps.vp.outputs.home }}
+        key: vp-home-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.vp.outputs.version }}-node${{ steps.vp.outputs.node }}-${{ steps.vp.outputs.pnpm }}
+
+    - name: Use cached Vite+
+      if: steps.vp_cache.outputs.cache-hit == 'true'
+      shell: bash
+      env:
+        VP_HOME: ${{ steps.vp.outputs.home }}
+        NODE_VERSION: ${{ steps.vp.outputs.node }}
+      run: |
+        if [[ "$RUNNER_OS" == "Windows" ]]; then
+          vp_bin="${VP_HOME}\\bin"
+          vp_exe="$(cygpath -u "$VP_HOME")/bin/vp"
+        else
+          vp_bin="${VP_HOME}/bin"
+          vp_exe="${VP_HOME}/bin/vp"
+        fi
+        echo "$vp_bin" >> "$GITHUB_PATH"
+        "$vp_exe" env use "$NODE_VERSION"
+
+    - name: Setup Vite+
+      if: steps.vp_cache.outputs.cache-hit != 'true'
+      uses: voidzero-dev/setup-vp@v1.21.1
+      with:
+        node-version-file: package.json
+        cache: false
+        run-install: false
+
+    - name: Warm pnpm binary
+      if: steps.vp.outputs.version != '' && steps.vp_cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: vp pm cache dir
+
+    - name: Save Vite+ toolchain
+      if: inputs.save-cache == 'true' && steps.vp.outputs.version != '' && steps.vp_cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6.1.0
+      with:
+        path: ${{ steps.vp.outputs.home }}
+        key: ${{ steps.vp_cache.outputs.cache-primary-key }}
+
+    - name: Resolve pnpm store
+      id: pnpm_store
+      if: inputs.install == 'true'
+      shell: bash
+      run: echo "path=$(vp pm cache dir)" >> "$GITHUB_OUTPUT"
+
+    - name: Restore pnpm store
+      id: pnpm_cache
+      if: inputs.install == 'true'
+      uses: actions/cache/restore@v6.1.0
+      with:
+        path: ${{ steps.pnpm_store.outputs.path }}
+        key: pnpm-store-v2-${{ runner.os }}-${{ runner.arch }}-${{ inputs.cache-namespace }}-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: |
+          pnpm-store-v2-${{ runner.os }}-${{ runner.arch }}-${{ inputs.cache-namespace }}-
+          pnpm-store-v2-${{ runner.os }}-${{ runner.arch }}-workspace-
+
+    - name: Install workspace dependencies
+      if: inputs.install == 'true'
+      shell: bash
+      env:
+        INSTALL_ARGS: ${{ inputs.install-args }}
+      run: |
+        # shellcheck disable=SC2086
+        vp install $INSTALL_ARGS
+
+    - name: Prune workspace pnpm store before saving
+      if: inputs.install == 'true' && inputs.save-cache == 'true' && inputs.cache-namespace == 'workspace' && steps.pnpm_cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: pnpm store prune
+
+    - name: Save pnpm store
+      if: inputs.install == 'true' && inputs.save-cache == 'true' && steps.pnpm_cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6.1.0
+      with:
+        path: ${{ steps.pnpm_store.outputs.path }}
+        key: ${{ steps.pnpm_cache.outputs.cache-primary-key }}

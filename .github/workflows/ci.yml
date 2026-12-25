@@ -15,17 +15,17 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  ready:
+  check:
+    name: check & knip
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - uses: voidzero-dev/setup-vp@v1.21.1
+      - uses: ./.github/actions/setup-ci-deps
         with:
-          node-version-file: package.json
-          cache: true
-      - run: vp install
-      - run: vp run ready
+          save-cache: true
+      - run: vp check
+      - run: vp run knip
       - name: Plan an Alchemy project with Docker
         run: |
           vp run --filter vibestart-cli build
@@ -34,6 +34,24 @@ jobs:
           vp install
           vp run knip
           vp run plan --stage smoke
+
+  test:
+    name: test (core, cli, web)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-ci-deps
+      - run: vp test --project @vibestart/core --project vibestart-cli --project web
+
+  test-integrations:
+    name: test (integrations)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-ci-deps
+      - run: vp test --project @vibestart/integrations
 
   # The tasks whose current output no record vouches for, in the store or in this branch's earlier runs.
   plan:
@@ -46,11 +64,9 @@ jobs:
       batches: ${{ steps.plan.outputs.batches }}
     steps:
       - uses: actions/checkout@v7
-      - uses: voidzero-dev/setup-vp@v1.21.1
+      - uses: ./.github/actions/setup-ci-deps
         with:
-          node-version-file: package.json
-          cache: true
-      - run: vp install
+          install-args: --filter=. --filter=@vibestart/integrations...
       - id: plan
         run: |
           batches=$(node packages/integrations/scripts/stacks.ts plan --evidence "$RUNNER_TEMP/evidence")
@@ -115,10 +131,10 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v7
-      - uses: voidzero-dev/setup-vp@v1.21.1
+      - uses: ./.github/actions/setup-ci-deps
         with:
-          node-version-file: package.json
-          cache: true
+          cache-namespace: verify
+          save-cache: ${{ github.ref == 'refs/heads/main' && (matrix.name == 'linux-0' || matrix.name == 'windows-0') }}
       - uses: oven-sh/setup-bun@v2.2.0
         with:
           bun-version: 1.5.0
@@ -160,7 +176,6 @@ jobs:
         uses: ankane/setup-mongodb@v1
         with:
           mongodb-version: "7.0"
-      - run: vp install
       # Chromium's system libraries. Each project's own runner installs the browser build its version needs.
       - if: runner.os == 'Linux'
         uses: ./.github/actions/browser-deps
@@ -189,11 +204,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - uses: voidzero-dev/setup-vp@v1.21.1
+      - uses: ./.github/actions/setup-ci-deps
         with:
-          node-version-file: package.json
-          cache: true
-      - run: vp install
+          install-args: --filter=. --filter=@vibestart/web...
       - run: vp build
         working-directory: apps/web
       - uses: ./.github/actions/browser-deps
@@ -233,9 +246,9 @@ jobs:
       DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v7
-      - uses: voidzero-dev/setup-vp@v1.21.1
+      - uses: ./.github/actions/setup-ci-deps
         with:
-          node-version-file: package.json
+          install: false
       # Goldens keep pure generator output without release-age exclusions; restore them for the container's frozen install.
       - run: rm pnpm-lock.yaml && vp install --lockfile-only
       - run: docker build --tag effect-golden .
@@ -284,19 +297,23 @@ jobs:
   # The one required check: every job passed, and verify ran every planned task or had none.
   ci:
     if: always()
-    needs: [ready, plan, verify, effect, studio]
+    needs: [check, test, test-integrations, plan, verify, effect, studio]
     runs-on: ubuntu-24.04
     steps:
       - run: |
           test "$STUDIO" = success
           test "$EFFECT" = success
-          test "$READY" = success
+          test "$CHECK" = success
+          test "$TEST" = success
+          test "$TEST_INTEGRATIONS" = success
           test "$PLAN" = success
           test "$VERIFY" = success || test "$VERIFY" = skipped
         env:
           STUDIO: ${{ needs.studio.result }}
           EFFECT: ${{ needs.effect.result }}
-          READY: ${{ needs.ready.result }}
+          CHECK: ${{ needs.check.result }}
+          TEST: ${{ needs.test.result }}
+          TEST_INTEGRATIONS: ${{ needs.test-integrations.result }}
           PLAN: ${{ needs.plan.result }}
           VERIFY: ${{ needs.verify.result }}
 
@@ -314,11 +331,9 @@ jobs:
         with:
           ref: verification
           path: .store
-      - uses: voidzero-dev/setup-vp@v1.21.1
+      - uses: ./.github/actions/setup-ci-deps
         with:
-          node-version-file: package.json
-          cache: true
-      - run: vp install
+          install-args: --filter=. --filter=@vibestart/integrations...
       - uses: actions/download-artifact@v8.0.1
         with:
           pattern: results-*
