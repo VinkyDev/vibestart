@@ -20,11 +20,7 @@ jobs:
       VERSION: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v7
-      - uses: voidzero-dev/setup-vp@v1.21.1
-        with:
-          node-version-file: package.json
-          cache: true
-      - run: vp install
+      - uses: ./.github/actions/setup-ci-deps
       - name: Tag matches the package version
         run: test "v$(node -p "require('./apps/cli/package.json').version")" = "$VERSION"
       - run: vp run ready
