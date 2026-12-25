@@ -202,17 +202,52 @@ jobs:
     name: Studio modes
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      # Serve previews on demand through `vp preview` instead of writing 8,113 static JSON files (~3.2 GB) for e2e.
+      VIBESTART_ON_DEMAND_PREVIEWS: "1"
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-ci-deps
         with:
           install-args: --filter=. --filter=@vibestart/web...
+      - name: Start installing Chromium system dependencies
+        run: |
+          printf '%s\n' 'https://mirrors.kernel.org/ubuntu/' | sudo tee -a /etc/apt/apt-mirrors.txt > /dev/null
+          (
+            set +e
+            cd apps/web && vp exec playwright install-deps chromium
+            echo "$?" > "$RUNNER_TEMP/browser-deps-status"
+          ) > "$RUNNER_TEMP/browser-deps.log" 2>&1 < /dev/null &
+      - name: Resolve Playwright version
+        id: playwright
+        run: |
+          version=$(node -p "require('./apps/web/node_modules/@playwright/test/package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Restore Playwright Chromium
+        id: playwright_cache
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
       - run: vp build
         working-directory: apps/web
-      - uses: ./.github/actions/browser-deps
-        timeout-minutes: 10
-      - run: vp exec playwright install chromium
+      - name: Install Playwright Chromium
+        if: steps.playwright_cache.outputs.cache-hit != 'true'
+        run: vp exec playwright install chromium
         working-directory: apps/web
+      - name: Save Playwright Chromium
+        if: github.event_name == 'push' && steps.playwright_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.playwright_cache.outputs.cache-primary-key }}
+      - name: Finish installing Chromium system dependencies
+        timeout-minutes: 10
+        run: |
+          for _ in $(seq 580); do test -s "$RUNNER_TEMP/browser-deps-status" && break; sleep 1; done
+          cat "$RUNNER_TEMP/browser-deps.log"
+          test -s "$RUNNER_TEMP/browser-deps-status" || { echo "::error::browser-deps did not finish"; exit 1; }
+          exit "$(cat "$RUNNER_TEMP/browser-deps-status")"
       - run: vp run test:e2e
         working-directory: apps/web
       - if: always()
