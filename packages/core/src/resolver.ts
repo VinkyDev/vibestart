@@ -123,6 +123,128 @@ const visitConsistentStacks = (
 
 const legalStacksCache = new WeakMap<RegistryInfo, readonly Stack[]>();
 
+interface StackIndex {
+  readonly byKind: ReadonlyMap<
+    string,
+    {
+      readonly byValue: ReadonlyMap<string | null, readonly number[]>;
+      readonly values: readonly (string | null)[];
+    }
+  >;
+  readonly stacks: readonly Stack[];
+}
+
+const stackIndexCache = new WeakMap<RegistryInfo, StackIndex>();
+
+const stackIndex = (registry: RegistryInfo): StackIndex => {
+  const cached = stackIndexCache.get(registry);
+
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  const stacks = legalStacks(registry);
+
+  const byKind = new Map<
+    string,
+    {
+      byValue: Map<string | null, number[]>;
+      values: (string | null)[];
+    }
+  >();
+
+  for (const kind of registry.kinds) {
+    const byValue = new Map<string | null, number[]>();
+    const values: (string | null)[] = [];
+
+    for (const [index, stack] of stacks.entries()) {
+      const value = stack[kind.id] ?? null;
+      values.push(value);
+      let list = byValue.get(value);
+
+      if (list === undefined) {
+        list = [];
+        byValue.set(value, list);
+      }
+
+      list.push(index);
+    }
+
+    byKind.set(kind.id, { byValue, values });
+  }
+
+  const built: StackIndex = { byKind, stacks };
+  stackIndexCache.set(registry, built);
+
+  return built;
+};
+
+const matchingStacks = (
+  registry: RegistryInfo,
+  pairs: readonly (readonly [string, string | null])[]
+): readonly Stack[] => {
+  const index = stackIndex(registry);
+
+  if (pairs.length === 0) {
+    return index.stacks;
+  }
+
+  let seed: readonly number[] | undefined;
+  let seedKind: string | undefined;
+
+  const filters: {
+    readonly id: string | null;
+    readonly values: readonly (string | null)[];
+  }[] = [];
+
+  for (const [kind, id] of pairs) {
+    const entry = index.byKind.get(kind);
+    const list = entry?.byValue.get(id);
+
+    if (entry === undefined || list === undefined) {
+      return [];
+    }
+
+    if (seed === undefined || list.length < seed.length) {
+      seed = list;
+      seedKind = kind;
+    }
+
+    filters.push({ id, values: entry.values });
+  }
+
+  if (seed === undefined) {
+    return index.stacks;
+  }
+
+  const remaining = filters.filter(
+    ({ values }) => values !== index.byKind.get(seedKind ?? "")?.values
+  );
+
+  const matched: Stack[] = [];
+
+  for (const stackIdx of seed) {
+    let matches = true;
+
+    for (const filter of remaining) {
+      if (filter.values[stackIdx] !== filter.id) {
+        matches = false;
+        break;
+      }
+    }
+
+    if (matches) {
+      const stack = index.stacks[stackIdx];
+
+      if (stack !== undefined) {
+        matched.push(stack);
+      }
+    }
+  }
+
+  return matched;
+};
+
 export const legalStacks = (registry: RegistryInfo): readonly Stack[] => {
   const cached = legalStacksCache.get(registry);
 
@@ -211,11 +333,7 @@ export const resolve = (
 ): Resolution => {
   assertOffered(registry, choices);
   const pairs = decided(choices);
-
-  const matches = (stack: Stack) =>
-    pairs.every(([kind, id]) => (stack[kind] ?? null) === id);
-
-  const stacks = legalStacks(registry).filter(matches);
+  const stacks = matchingStacks(registry, pairs);
 
   if (stacks.length > 0) {
     return { fixes: [], stacks, violations: [] };
@@ -320,9 +438,7 @@ export const compose = (registry: RegistryInfo, fixed: Choices): Stack => {
   assertOffered(registry, choices);
 
   // The open choices `kindOptions` would find, without the violations it works out for the others.
-  let left = legalStacks(registry).filter((stack) =>
-    Object.entries(choices).every(([k, id]) => (stack[k] ?? null) === id)
-  );
+  let left = matchingStacks(registry, decided(choices));
 
   for (const kind of registry.kinds) {
     if (choices[kind.id] !== undefined) {
@@ -346,7 +462,7 @@ export const compose = (registry: RegistryInfo, fixed: Choices): Stack => {
     left = left.filter((stack) => (stack[kind.id] ?? null) === start);
   }
 
-  const [stack] = resolve(registry, choices).stacks;
+  const [stack] = left;
 
   if (stack === undefined) {
     throw new Error(

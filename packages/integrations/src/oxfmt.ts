@@ -14,7 +14,7 @@ export const formatWithProjectConfig = async (
   preset: OxfmtConfig = oxfmt
 ) => {
   // The options themselves, not the preset object, so a preset changed between calls is formatted afresh.
-  const key = JSON.stringify([preset, scope, path, content]);
+  const key = `${JSON.stringify(preset)}\0${scope}\0${path}\0${content}`;
   const cached = formatted.get(key);
 
   if (cached !== undefined) {
