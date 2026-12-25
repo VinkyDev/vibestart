@@ -30,21 +30,29 @@ runs:
         pnpm=$(node -p "require('./package.json').packageManager" 2>/dev/null || sed -nE 's/.*"packageManager": "([^"]+)".*/\1/p' package.json)
         if [[ "$RUNNER_OS" == "Windows" ]]; then
           home="$(cygpath -w "$LOCALAPPDATA/vite-plus")"
+          config="$(cygpath -w "$APPDATA/vite-plus")"
         else
           home="$HOME/.local/share/vite-plus"
+          config="$HOME/.config/vite-plus"
         fi
         echo "version=$version" >> "$GITHUB_OUTPUT"
         echo "node=$node" >> "$GITHUB_OUTPUT"
         echo "pnpm=$pnpm" >> "$GITHUB_OUTPUT"
         echo "home=$home" >> "$GITHUB_OUTPUT"
+        {
+          echo "paths<<EOF"
+          echo "$home"
+          echo "$config"
+          echo "EOF"
+        } >> "$GITHUB_OUTPUT"
 
     - name: Restore Vite+ toolchain
       id: vp_cache
       if: steps.vp.outputs.version != ''
       uses: actions/cache/restore@v6.1.0
       with:
-        path: ${{ steps.vp.outputs.home }}
-        key: vp-home-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.vp.outputs.version }}-node${{ steps.vp.outputs.node }}-${{ steps.vp.outputs.pnpm }}
+        path: ${{ steps.vp.outputs.paths }}
+        key: vp-home-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.vp.outputs.version }}-node${{ steps.vp.outputs.node }}-${{ steps.vp.outputs.pnpm }}
 
     - name: Use cached Vite+
       if: steps.vp_cache.outputs.cache-hit == 'true'
@@ -56,11 +64,17 @@ runs:
         if [[ "$RUNNER_OS" == "Windows" ]]; then
           vp_bin="${VP_HOME}\\bin"
           vp_exe="$(cygpath -u "$VP_HOME")/bin/vp"
+          echo "$vp_bin" >> "$GITHUB_PATH"
         else
           vp_bin="${VP_HOME}/bin"
+          vp_fallback="${VP_HOME}/fallback-bin"
           vp_exe="${VP_HOME}/bin/vp"
+          if [[ -d "$vp_fallback" && ":$PATH:" != *":$vp_fallback:"* ]]; then
+            echo "PATH=${vp_bin}:${PATH}:${vp_fallback}" >> "$GITHUB_ENV"
+          else
+            echo "$vp_bin" >> "$GITHUB_PATH"
+          fi
         fi
-        echo "$vp_bin" >> "$GITHUB_PATH"
         "$vp_exe" env use "$NODE_VERSION"
 
     - name: Setup Vite+
@@ -80,7 +94,7 @@ runs:
       if: inputs.save-cache == 'true' && steps.vp.outputs.version != '' && steps.vp_cache.outputs.cache-hit != 'true'
       uses: actions/cache/save@v6.1.0
       with:
-        path: ${{ steps.vp.outputs.home }}
+        path: ${{ steps.vp.outputs.paths }}
         key: ${{ steps.vp_cache.outputs.cache-primary-key }}
 
     - name: Resolve pnpm store
